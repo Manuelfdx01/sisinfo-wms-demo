@@ -467,12 +467,33 @@ export type RolePermissions = {
 export const ROLE_PERMISSIONS: RolePermissions = {
   PICKER: ['picking:read', 'picking:execute', 'excepciones:create'],
   PACKER: ['packing:read', 'packing:execute', 'etiquetas:generate', 'verificacion:execute'],
-  COORDINADOR_INBOUND: ['recepcion:read', 'recepcion:manage', 'citas:manage', 'inventario:read'],
-  COORDINADOR_ALMACENAMIENTO: ['ubicaciones:manage', 'slotting:manage', 'reabastecimiento:manage', 'inventario:read'],
-  COORDINADOR_OLAS: ['olas:read', 'olas:manage', 'pedidos:read', 'pedidos:assign_ola'],
-  COORDINADOR_OUTBOUND: ['despacho:read', 'despacho:manage', 'manifiestos:manage', 'transportadoras:manage'],
-  COORDINADOR_DEVOLUCIONES: ['devoluciones:read', 'devoluciones:manage', 'triaje:execute', 'reingreso:execute'],
-  ANALISTA_DATOS: ['analytics:read', 'reportes:generate', 'eventos:read', 'kpis:read', 'process_mining:read'],
+  COORDINADOR_INBOUND: [
+    'recepcion:read', 'recepcion:manage', 'citas:manage', 'inventario:read',
+    'inventario:manage', 'skus:read', 'canales:manage', 'reglas_calidad:manage',
+  ],
+  COORDINADOR_ALMACENAMIENTO: [
+    'ubicaciones:manage', 'ubicaciones:read', 'slotting:manage',
+    'reabastecimiento:manage', 'inventario:read', 'inventario:manage',
+    'skus:read', 'skus:manage', 'canales:manage', 'reglas_calidad:manage', 'pedidos:read',
+  ],
+  COORDINADOR_OLAS: [
+    'olas:read', 'olas:manage', 'olas:create', 'pedidos:read', 'pedidos:create',
+    'pedidos:manage', 'pedidos:assign_ola', 'picking:read', 'packing:read',
+    'despacho:read', 'despacho:manage', 'manifiestos:manage',
+  ],
+  COORDINADOR_OUTBOUND: [
+    'despacho:read', 'despacho:manage', 'manifiestos:manage',
+    'transportadoras:manage', 'pedidos:read', 'packing:read',
+  ],
+  COORDINADOR_DEVOLUCIONES: [
+    'devoluciones:read', 'devoluciones:manage', 'triaje:execute',
+    'reingreso:execute', 'inventario:read', 'pedidos:read',
+  ],
+  ANALISTA_DATOS: [
+    'analytics:read', 'reportes:generate', 'eventos:read', 'kpis:read',
+    'process_mining:read', 'import_export:read', 'export:execute',
+    'import:execute', 'pedidos:read', 'inventario:read',
+  ],
   ADMIN_WMS: ['*'],
   ADMIN_SISTEMA: ['*'],
 };

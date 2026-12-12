@@ -9,11 +9,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Upload, Download, FileSpreadsheet, FileText, FileCode, Database,
   CheckCircle, XCircle, AlertCircle, Info, RefreshCw, Eye, Trash2,
-  ChevronDown, ChevronUp, Search, Filter, Settings
+  ChevronDown, ChevronUp, Search, Filter, Settings, Activity, Clock
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { importExportService } from '@services/api';
-import type { ExportConfig, ImportConfig, ImportResult, ExportFormat, ImportFormat } from '@types';
+import { importExportService } from '../services/api';
+import type { ExportConfig, ImportConfig, ImportResult, ExportFormat, ImportFormat } from '../types';
 import { toast } from 'react-hot-toast';
 
 const TABLAS_WMS = [
@@ -41,23 +41,17 @@ function Package({ className }: { className?: string }) {
 function Warehouse({ className }: { className?: string }) {
   return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>;
 }
-function Database({ className }: { className?: string }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3" stroke="currentColor" strokeWidth="2"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12c0 1.657-3.582 3-8 3s-8-1.343-8-3"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5v14c0 1.657 3.582 3 8 3s8-1.343 8-3V5"/></svg>;
-}
 function RotateCcw({ className }: { className?: string }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>;
 }
 function Truck({ className }: { className?: string }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" /></svg>;
 }
 function Users({ className }: { className?: string }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>;
 }
 function Globe({ className }: { className?: string }) {
   return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/><line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" strokeWidth="2"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" /></svg>;
-}
-function Activity({ className }: { className?: string }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>;
 }
 
 const FORMATOS_EXPORT: { value: ExportFormat; label: string; icon: React.ReactNode; descripcion: string }[] = [
@@ -285,6 +279,7 @@ export function ImportExport() {
             importing={importMutation.isPending}
             validating={validateMutation.isPending}
             onValidate={() => selectedFile && importConfig.tabla && validateMutation.mutate({ file: selectedFile, tabla: importConfig.tabla })}
+            onClearFile={() => { setSelectedFile(null); setFilePreview(null); setColumnMapping({}); }}
           />}
           {activeTab === 'plantillas' && <TemplatesPanel onDownload={handleDownloadTemplate} />}
           {activeTab === 'historial' && <HistoryPanel />}
@@ -346,7 +341,7 @@ function ExportPanel({ config, onConfigChange, onExport, exporting }: any) {
                   ...config,
                   tablas: e.target.checked
                     ? [...config.tablas, tabla.value]
-                    : config.tablas.filter(t => t !== tabla.value)
+                    : config.tablas.filter((t: string) => t !== tabla.value)
                 })}
                 className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
               />
@@ -453,6 +448,7 @@ function ImportPanel({
   importing,
   validating,
   onValidate,
+  onClearFile,
 }: any) {
   const [selectedTabla, setSelectedTabla] = useState(config.tabla || '');
 
@@ -530,11 +526,13 @@ function ImportPanel({
         >
           <input
             type="file"
-            ref={(el) => el && !selectedFile && (el.onchange = (e) => e.target.files[0] && onFileSelect(e.target.files[0]))}
             className="hidden"
             id="file-input"
             accept=".csv,.xlsx,.json"
-            onChange={(e) => e.target.files[0] && onFileSelect(e.target.files[0])}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onFileSelect(file);
+            }}
           />
           {selectedFile ? (
             <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
@@ -546,7 +544,7 @@ function ImportPanel({
                 </div>
               </div>
               <button
-                onClick={() => { setSelectedFile(null); onFileSelect(new File([], '')); }}
+                onClick={() => onClearFile()}
                 className="text-danger-600 hover:text-danger-700"
               >
                 <XCircle className="w-5 h-5" />
@@ -578,15 +576,15 @@ function ImportPanel({
             <table className="table">
               <thead>
                 <tr>
-                  {filePreview.headers.map((h, i) => (
+                  {filePreview.headers.map((h: string, i: number) => (
                     <th key={i} className="w-40">{h} {columnMapping[h] !== h && <span className="badge bg-primary-100 text-primary-700 text-xs">→ {columnMapping[h]}</span>}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {filePreview.rows.slice(0, 3).map((row, r) => (
+                {filePreview.rows.slice(0, 3).map((row: any[], r: number) => (
                   <tr key={r}>
-                    {row.map((cell, c) => (
+                    {row.map((cell: any, c: number) => (
                       <td key={c} className="w-40 text-sm">{cell || '—'}</td>
                     ))}
                   </tr>

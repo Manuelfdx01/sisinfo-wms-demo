@@ -2,17 +2,30 @@
 // HEADER - Barra superior con usuario, notificaciones, búsqueda global
 // ============================================================================
 
-import React, { useState, useRef, useEffect } from 'react';
-import { useAuth } from '@context/AuthContext';
-import { Search, Bell, Moon, Sun, LogOut, User, Settings, HelpCircle, ChevronDown, X } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import { useWmsData } from '../../context/WmsDataContext';
+import { getRoleDisplayName, getRoleColor } from '../../types';
+import { Search, Bell, Moon, Sun, LogOut, User, Settings, HelpCircle, ChevronDown, X, Package } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useNavigate } from 'react-router-dom';
 
+function tiempoRelativo(fecha: string): string {
+  const diff = Date.now() - new Date(fecha).getTime();
+  const minutos = Math.max(1, Math.round(diff / 60000));
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.round(minutos / 60);
+  if (horas < 24) return `hace ${horas} h`;
+  return `hace ${Math.round(horas / 24)} d`;
+}
+
 export function Header() {
-  const { user, logout, hasPermission } = useAuth();
+  const { user, logout } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
+  const { eventos } = useWmsData();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -49,13 +62,15 @@ export function Header() {
     navigate('/login');
   };
 
-  // Notificaciones mock
-  const notifications = [
-    { id: 1, tipo: 'warning', mensaje: 'Ola OLA-2026-001234 tiene 15 pedidos en riesgo SLA', tiempo: 'hace 5 min', leida: false },
-    { id: 2, tipo: 'info', mensaje: 'Nueva versión 1.2.0 disponible', tiempo: 'hace 1 hora', leida: false },
-    { id: 3, tipo: 'success', mensaje: 'Importación de 500 SKUs completada', tiempo: 'hace 3 horas', leida: true },
-    { id: 4, tipo: 'danger', mensaje: 'API Transportadora Servientrega con latencia alta', tiempo: 'hace 6 horas', leida: false },
-  ];
+  // Notificaciones = actividad real de todos los roles
+  const notifications = eventos.slice(0, 5).map(evento => ({
+    id: evento.id,
+    tipo: evento.tipo === 'SUCCESS' ? 'success' : evento.tipo === 'WARNING' ? 'warning' : evento.tipo === 'DANGER' ? 'danger' : 'info',
+    mensaje: `${evento.usuario}: ${evento.accion}`,
+    detalle: evento.detalle,
+    tiempo: tiempoRelativo(evento.fecha),
+    leida: false,
+  }));
 
   const unreadCount = notifications.filter(n => !n.leida).length;
 
@@ -113,12 +128,13 @@ export function Header() {
         <div className="flex items-center gap-2">
           {/* Modo Oscuro */}
           <button
-            onClick={() => setDarkMode(!darkMode)}
+            onClick={toggleTheme}
             className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
-            aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
-            aria-pressed={darkMode}
+            aria-label={isDark ? 'Modo claro' : 'Modo oscuro'}
+            aria-pressed={isDark}
+            title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           >
-            {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
 
           {/* Notificaciones */}
@@ -156,6 +172,7 @@ export function Header() {
                         <div className={clsx('w-2 h-2 mt-2 rounded-full flex-shrink-0', notif.tipo === 'danger' && 'bg-danger-500', notif.tipo === 'warning' && 'bg-warning-500', notif.tipo === 'success' && 'bg-success-500', notif.tipo === 'info' && 'bg-primary-500')} />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-gray-900">{notif.mensaje}</p>
+                          {notif.detalle && <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{notif.detalle}</p>}
                           <p className="text-xs text-gray-500 mt-0.5">{notif.tiempo}</p>
                         </div>
                       </div>
@@ -229,36 +246,4 @@ export function Header() {
       )}
     </header>
   );
-}
-
-function getRoleDisplayName(role: string): string {
-  const names: Record<string, string> = {
-    PICKER: 'Picker / Preparador',
-    PACKER: 'Packer / Empaquetador',
-    COORDINADOR_INBOUND: 'Coordinador Inbound',
-    COORDINADOR_ALMACENAMIENTO: 'Coordinador Almacenamiento',
-    COORDINADOR_OLAS: 'Coordinador Olás',
-    COORDINADOR_OUTBOUND: 'Coordinador Outbound',
-    COORDINADOR_DEVOLUCIONES: 'Coordinador Devoluciones',
-    ANALISTA_DATOS: 'Analista de Datos',
-    ADMIN_WMS: 'Administrador WMS',
-    ADMIN_SISTEMA: 'Administrador Sistema',
-  };
-  return names[role] || role;
-}
-
-function getRoleColor(role: string): string {
-  const colors: Record<string, string> = {
-    PICKER: 'bg-blue-100 text-blue-800',
-    PACKER: 'bg-green-100 text-green-800',
-    COORDINADOR_INBOUND: 'bg-purple-100 text-purple-800',
-    COORDINADOR_ALMACENAMIENTO: 'bg-indigo-100 text-indigo-800',
-    COORDINADOR_OLAS: 'bg-orange-100 text-orange-800',
-    COORDINADOR_OUTBOUND: 'bg-red-100 text-red-800',
-    COORDINADOR_DEVOLUCIONES: 'bg-pink-100 text-pink-800',
-    ANALISTA_DATOS: 'bg-teal-100 text-teal-800',
-    ADMIN_WMS: 'bg-gray-100 text-gray-800',
-    ADMIN_SISTEMA: 'bg-black text-white',
-  };
-  return colors[role] || 'bg-gray-100 text-gray-800';
 }

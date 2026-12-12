@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Inicializador Base de Datos - WMS E-commerce Fulfillment
-Crea esquema SQLite + carga datos de prueba desde CSVs
+Crea esquema SQLite nativo + carga datos de prueba desde CSVs
 Proyecto SISINFO 2026
 """
 
@@ -17,7 +17,6 @@ import uuid
 
 DB_PATH = Path(__file__).parent.parent / 'data' / 'wms_demo.db'
 DATA_DIR = Path(__file__).parent.parent / 'data'
-SCHEMA_PATH = Path(__file__).parent.parent / 'models' / 'sql' / 'schema.sql'
 
 CSV_FILES = {
     'canales': 'canales_ejemplo.csv',
@@ -30,6 +29,399 @@ CSV_FILES = {
     'inventario': 'inventario_ejemplo.csv',
 }
 
+# ─── ESQUEMA SQLITE NATIVO ────────────────────────────────────────────────
+
+SCHEMA_SQLITE = """
+-- Canales
+CREATE TABLE IF NOT EXISTS canales (
+    id_canal        TEXT PRIMARY KEY,
+    nombre          TEXT NOT NULL,
+    tipo            TEXT NOT NULL CHECK (tipo IN ('MARKETPLACE', 'TIENDA_PROPIA', 'OMS', 'ERP')),
+    api_endpoint    TEXT,
+    api_key_encrypted TEXT,
+    activo          INTEGER DEFAULT 1,
+    config_json     TEXT DEFAULT '{}',
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+);
+
+-- Transportadoras
+CREATE TABLE IF NOT EXISTS transportadoras (
+    id_transportadora   TEXT PRIMARY KEY,
+    nombre              TEXT NOT NULL,
+    api_endpoint        TEXT,
+    api_key_encrypted   TEXT,
+    servicios_json      TEXT DEFAULT '[]',
+    genera_etiqueta     INTEGER DEFAULT 1,
+    genera_tracking     INTEGER DEFAULT 1,
+    activo              INTEGER DEFAULT 1,
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+-- SKUs
+CREATE TABLE IF NOT EXISTS skus (
+    sku                 TEXT PRIMARY KEY,
+    ean                 TEXT UNIQUE,
+    nombre              TEXT NOT NULL,
+    descripcion         TEXT,
+    clase_abc           TEXT NOT NULL CHECK (clase_abc IN ('A','B','C')),
+    peso_kg             REAL NOT NULL,
+    largo_cm            REAL,
+    ancho_cm            REAL,
+    alto_cm             REAL,
+    valor_unitario      REAL,
+    requiere_lote       INTEGER DEFAULT 0,
+    requiere_vencimiento INTEGER DEFAULT 0,
+    activo              INTEGER DEFAULT 1,
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+-- Ubicaciones
+CREATE TABLE IF NOT EXISTS ubicaciones (
+    id_ubicacion        TEXT PRIMARY KEY,
+    zona                TEXT NOT NULL CHECK (zona IN ('PICKING_A','PICKING_B','PICKING_C','REABAST','DEVOLUCIONES','RECEPCION','DESPACHO')),
+    tipo                TEXT NOT NULL CHECK (tipo IN ('PISO','ESTANTERIA','DINAMICA','CARROUSEL')),
+    capacidad_max       INTEGER NOT NULL DEFAULT 100,
+    ocupacion_actual    INTEGER NOT NULL DEFAULT 0,
+    clase_abc           TEXT CHECK (clase_abc IN ('A','B','C')),
+    coordenadas_json    TEXT,
+    activa              INTEGER DEFAULT 1,
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+-- Pedidos
+CREATE TABLE IF NOT EXISTS pedidos (
+    id_pedido           TEXT PRIMARY KEY,
+    id_canal            TEXT NOT NULL REFERENCES canales(id_canal),
+    id_cliente          TEXT NOT NULL,
+    canal_pedido_id     TEXT,
+    fecha_creacion      TEXT NOT NULL DEFAULT (datetime('now')),
+    fecha_promesa       TEXT NOT NULL,
+    sla_horas           INTEGER NOT NULL,
+    estado              TEXT NOT NULL DEFAULT 'NUEVO'
+        CHECK (estado IN ('NUEVO','VALIDADO','EN_OLA','PICKING','PACKING','LISTO_DESPACHO','DESPACHADO','ENTREGADO','DEVUELTO','CANCELADO','EXCEPCION')),
+    prioridad           INTEGER NOT NULL DEFAULT 5,
+    total_lineas        INTEGER NOT NULL DEFAULT 0,
+    total_unidades      INTEGER NOT NULL DEFAULT 0,
+    valor_total         REAL NOT NULL DEFAULT 0,
+    metadata_json       TEXT DEFAULT '{}',
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_pedidos_canal_fecha ON pedidos(id_canal, fecha_creacion);
+CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado);
+CREATE INDEX IF NOT EXISTS idx_pedidos_promesa ON pedidos(fecha_promesa);
+
+-- Líneas de pedido
+CREATE TABLE IF NOT EXISTS lineas_pedido (
+    id_linea            TEXT PRIMARY KEY,
+    id_pedido           TEXT NOT NULL REFERENCES pedidos(id_pedido) ON DELETE CASCADE,
+    sku                 TEXT NOT NULL REFERENCES skus(sku),
+    cantidad            INTEGER NOT NULL CHECK (cantidad > 0),
+    cantidad_pickeda    INTEGER NOT NULL DEFAULT 0,
+    cantidad_empaquetada INTEGER NOT NULL DEFAULT 0,
+    ubicacion_sugerida  TEXT REFERENCES ubicaciones(id_ubicacion),
+    precio_unitario     REAL NOT NULL,
+    subtotal            REAL GENERATED ALWAYS AS (cantidad * precio_unitario) VIRTUAL,
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_lineas_pedido ON lineas_pedido(id_pedido);
+CREATE INDEX IF NOT EXISTS idx_lineas_sku ON lineas_pedido(sku);
+
+-- Olás
+CREATE TABLE IF NOT EXISTS olas (
+    id_ola              TEXT PRIMARY KEY,
+    fecha_liberacion    TEXT NOT NULL DEFAULT (datetime('now')),
+    tipo_sla            TEXT NOT NULL CHECK (tipo_sla IN ('MISMO_DIA','ESTANDAR','PROGRAMADA')),
+    estado              TEXT NOT NULL DEFAULT 'ABIERTA'
+        CHECK (estado IN ('ABIERTA','CERRADA','EN_PROCESO','COMPLETADA','CANCELADA')),
+    total_pedidos       INTEGER NOT NULL DEFAULT 0,
+    total_lineas        INTEGER NOT NULL DEFAULT 0,
+    total_unidades      INTEGER NOT NULL DEFAULT 0,
+    cutoff_hora         TEXT,
+    metadata_json       TEXT DEFAULT '{}',
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+-- Olás-Pedidos (N:M)
+CREATE TABLE IF NOT EXISTS olas_pedidos (
+    id_ola              TEXT NOT NULL REFERENCES olas(id_ola) ON DELETE CASCADE,
+    id_pedido           TEXT NOT NULL REFERENCES pedidos(id_pedido) ON DELETE CASCADE,
+    secuencia           INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (id_ola, id_pedido)
+);
+
+CREATE INDEX IF NOT EXISTS idx_olas_pedidos_pedido ON olas_pedidos(id_pedido);
+
+-- Inventario
+CREATE TABLE IF NOT EXISTS inventario (
+    sku                 TEXT NOT NULL REFERENCES skus(sku),
+    id_ubicacion        TEXT NOT NULL REFERENCES ubicaciones(id_ubicacion),
+    lote                TEXT NOT NULL DEFAULT 'SIN_LOTE',
+    fecha_vencimiento   TEXT,
+    cantidad_disponible INTEGER NOT NULL DEFAULT 0,
+    cantidad_reservada  INTEGER NOT NULL DEFAULT 0,
+    cantidad_bloqueada  INTEGER NOT NULL DEFAULT 0,
+    ultima_actualizacion TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (sku, id_ubicacion, lote)
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventario_ubicacion ON inventario(id_ubicacion);
+CREATE INDEX IF NOT EXISTS idx_inventario_sku ON inventario(sku);
+
+-- Picking tareas
+CREATE TABLE IF NOT EXISTS picking_tareas (
+    id_tarea            TEXT PRIMARY KEY,
+    id_ola              TEXT NOT NULL REFERENCES olas(id_ola),
+    id_pedido           TEXT NOT NULL REFERENCES pedidos(id_pedido),
+    id_linea_pedido     TEXT REFERENCES lineas_pedido(id_linea),
+    sku                 TEXT NOT NULL REFERENCES skus(sku),
+    id_ubicacion_origen TEXT NOT NULL REFERENCES ubicaciones(id_ubicacion),
+    id_ubicacion_destino TEXT NOT NULL REFERENCES ubicaciones(id_ubicacion),
+    cantidad_solicitada INTEGER NOT NULL CHECK (cantidad_solicitada > 0),
+    cantidad_pickeda    INTEGER NOT NULL DEFAULT 0,
+    estado              TEXT NOT NULL DEFAULT 'PENDIENTE'
+        CHECK (estado IN ('PENDIENTE','ASIGNADA','EN_PROGRESO','COMPLETADA','EXCEPCION','CANCELADA')),
+    id_picker           TEXT REFERENCES usuarios(id_usuario),
+    tiempo_estimado_seg INTEGER,
+    tiempo_inicio       TEXT,
+    tiempo_fin          TEXT,
+    duracion_real_seg   INTEGER,
+    excepciones_json    TEXT DEFAULT '[]',
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_picking_ola ON picking_tareas(id_ola);
+CREATE INDEX IF NOT EXISTS idx_picking_picker ON picking_tareas(id_picker);
+CREATE INDEX IF NOT EXISTS idx_picking_estado ON picking_tareas(estado);
+CREATE INDEX IF NOT EXISTS idx_picking_ubicacion ON picking_tareas(id_ubicacion_origen);
+
+-- Packing estaciones
+CREATE TABLE IF NOT EXISTS packing_estaciones (
+    id_estacion         TEXT PRIMARY KEY,
+    codigo              TEXT UNIQUE NOT NULL,
+    id_transportadora   TEXT REFERENCES transportadoras(id_transportadora),
+    tiene_bascula       INTEGER DEFAULT 1,
+    tiene_impresora     INTEGER DEFAULT 1,
+    estado              TEXT NOT NULL DEFAULT 'LIBRE'
+        CHECK (estado IN ('LIBRE','OCUPADA','MANTENIMIENTO','FUERA_SERVICIO')),
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+-- Packing tareas
+CREATE TABLE IF NOT EXISTS packing_tareas (
+    id_tarea            TEXT PRIMARY KEY,
+    id_pedido           TEXT NOT NULL REFERENCES pedidos(id_pedido),
+    id_estacion         TEXT REFERENCES packing_estaciones(id_estacion),
+    id_packer           TEXT REFERENCES usuarios(id_usuario),
+    peso_real_kg        REAL,
+    dimensoes_cm        TEXT,
+    etiqueta_generada   INTEGER DEFAULT 0,
+    guia_transportadora TEXT,
+    url_etiqueta        TEXT,
+    url_tracking        TEXT,
+    estado              TEXT NOT NULL DEFAULT 'PENDIENTE'
+        CHECK (estado IN ('PENDIENTE','VERIFICANDO','PESANDO','ETIQUETANDO','LISTO_DESPACHO','EXCEPCION')),
+    tiempo_inicio       TEXT,
+    tiempo_fin          TEXT,
+    duracion_real_seg   INTEGER,
+    verificacion_json   TEXT DEFAULT '{}',
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_packing_pedido ON packing_tareas(id_pedido);
+CREATE INDEX IF NOT EXISTS idx_packing_estacion ON packing_tareas(id_estacion);
+CREATE INDEX IF NOT EXISTS idx_packing_estado ON packing_tareas(estado);
+
+-- Manifiestos
+CREATE TABLE IF NOT EXISTS manifiestos (
+    id_manifiesto       TEXT PRIMARY KEY,
+    id_transportadora   TEXT NOT NULL REFERENCES transportadoras(id_transportadora),
+    fecha_despacho      TEXT NOT NULL DEFAULT (datetime('now')),
+    numero_manifiesto   TEXT UNIQUE,
+    estado              TEXT NOT NULL DEFAULT 'BORRADOR'
+        CHECK (estado IN ('BORRADOR','CONFIRMADO','RECOGIDO','EN_TRANSITO','ENTREGADO','INCIDENCIA')),
+    total_pedidos       INTEGER NOT NULL DEFAULT 0,
+    total_bultos        INTEGER NOT NULL DEFAULT 0,
+    peso_total_kg       REAL,
+    conductor_json      TEXT,
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS manifiesto_pedidos (
+    id_manifiesto       TEXT NOT NULL REFERENCES manifiestos(id_manifiesto) ON DELETE CASCADE,
+    id_pedido           TEXT NOT NULL REFERENCES pedidos(id_pedido),
+    id_packing_tarea    TEXT REFERENCES packing_tareas(id_tarea),
+    bultos              INTEGER NOT NULL DEFAULT 1,
+    peso_kg             REAL,
+    PRIMARY KEY (id_manifiesto, id_pedido)
+);
+
+-- Devoluciones
+CREATE TABLE IF NOT EXISTS devoluciones (
+    id_rma              TEXT PRIMARY KEY,
+    id_pedido_original  TEXT NOT NULL REFERENCES pedidos(id_pedido),
+    id_cliente          TEXT NOT NULL,
+    canal_origen        TEXT REFERENCES canales(id_canal),
+    motivo              TEXT NOT NULL,
+    motivo_detalle      TEXT,
+    estado_triage       TEXT NOT NULL DEFAULT 'RECIBIDO'
+        CHECK (estado_triage IN ('RECIBIDO','INSPECCION_RAPIDA','INSPECCION_DETALLADA','REACONDICIONAR','DESCARTAR','DONAR','REINGRESADO','CERRADO')),
+    estado_final        TEXT,
+    sku                 TEXT NOT NULL REFERENCES skus(sku),
+    cantidad            INTEGER NOT NULL CHECK (cantidad > 0),
+    cantidad_reingresada INTEGER NOT NULL DEFAULT 0,
+    fecha_recepcion     TEXT NOT NULL DEFAULT (datetime('now')),
+    fecha_inspeccion    TEXT,
+    fecha_reingreso     TEXT,
+    inspector_id        TEXT REFERENCES usuarios(id_usuario),
+    notas_json          TEXT DEFAULT '{}',
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_devoluciones_pedido ON devoluciones(id_pedido_original);
+CREATE INDEX IF NOT EXISTS idx_devoluciones_estado ON devoluciones(estado_triage);
+CREATE INDEX IF NOT EXISTS idx_devoluciones_fecha ON devoluciones(fecha_recepcion);
+
+-- Usuarios
+CREATE TABLE IF NOT EXISTS usuarios (
+    id_usuario          TEXT PRIMARY KEY,
+    email               TEXT UNIQUE NOT NULL,
+    nombre              TEXT NOT NULL,
+    rol                 TEXT NOT NULL
+        CHECK (rol IN ('PICKER','PACKER','COORDINADOR_INBOUND','COORDINADOR_ALMACENAMIENTO',
+                       'COORDINADOR_OLAS','COORDINADOR_OUTBOUND','COORDINADOR_DEVOLUCIONES',
+                       'ANALISTA_DATOS','ADMIN_WMS','ADMIN_SISTEMA')),
+    zona_asignada       TEXT CHECK (zona_asignada IN ('PICKING_A','PICKING_B','PICKING_C','REABAST','DEVOLUCIONES','RECEPCION','DESPACHO','TODAS')),
+    activo              INTEGER DEFAULT 1,
+    auth_provider       TEXT DEFAULT 'LOCAL',
+    auth_subject        TEXT,
+    ultimo_acceso       TEXT,
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_usuarios_rol ON usuarios(rol);
+CREATE INDEX IF NOT EXISTS idx_usuarios_zona ON usuarios(zona_asignada);
+
+-- Eventos proceso (Process Mining)
+CREATE TABLE IF NOT EXISTS eventos_proceso (
+    id_evento           INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp           TEXT NOT NULL DEFAULT (datetime('now')),
+    id_proceso          TEXT NOT NULL,
+    tipo_proceso        TEXT NOT NULL
+        CHECK (tipo_proceso IN ('PEDIDO','OLA','PICKING_TAREA','PACKING_TAREA','DEVOLUCION','MANIFIESTO','INVENTARIO')),
+    tipo_evento         TEXT NOT NULL,
+    recurso             TEXT,
+    duracion_seg        INTEGER,
+    metadata_json       TEXT DEFAULT '{}',
+    created_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_eventos_proceso_ts ON eventos_proceso(timestamp);
+CREATE INDEX IF NOT EXISTS idx_eventos_proceso_proc ON eventos_proceso(id_proceso, tipo_proceso);
+CREATE INDEX IF NOT EXISTS idx_eventos_proceso_tipo ON eventos_proceso(tipo_evento);
+CREATE INDEX IF NOT EXISTS idx_eventos_proceso_recurso ON eventos_proceso(recurso);
+
+-- Outbox eventos (Saga)
+CREATE TABLE IF NOT EXISTS outbox_eventos (
+    id_evento           INTEGER PRIMARY KEY AUTOINCREMENT,
+    aggregate_id        TEXT NOT NULL,
+    aggregate_type      TEXT NOT NULL,
+    event_type          TEXT NOT NULL,
+    payload_json        TEXT NOT NULL,
+    metadata_json       TEXT DEFAULT '{}',
+    estado              TEXT NOT NULL DEFAULT 'PENDIENTE'
+        CHECK (estado IN ('PENDIENTE','PUBLICADO','FALLIDO','COMPENSADO')),
+    intentos            INTEGER NOT NULL DEFAULT 0,
+    max_intentos        INTEGER NOT NULL DEFAULT 5,
+    ultima_intento      TEXT,
+    error_ultimo        TEXT,
+    created_at          TEXT DEFAULT (datetime('now')),
+    published_at        TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_outbox_estado ON outbox_eventos(estado) WHERE estado = 'PENDIENTE';
+CREATE INDEX IF NOT EXISTS idx_outbox_aggregate ON outbox_eventos(aggregate_id, aggregate_type);
+
+-- Reglas calidad
+CREATE TABLE IF NOT EXISTS reglas_calidad (
+    id_regla            TEXT PRIMARY KEY,
+    nombre              TEXT UNIQUE NOT NULL,
+    tabla_objetivo      TEXT NOT NULL,
+    columna_objetivo    TEXT,
+    tipo_validacion     TEXT NOT NULL
+        CHECK (tipo_validacion IN ('NOT_NULL','UNIQUE','RANGE','REGEX','FK_EXISTS','CUSTOM_SQL','CROSS_FIELD')),
+    parametros_json     TEXT NOT NULL,
+    severidad           TEXT NOT NULL DEFAULT 'ERROR' CHECK (severidad IN ('WARNING','ERROR','CRITICAL')),
+    activa              INTEGER DEFAULT 1,
+    descripcion         TEXT,
+    created_at          TEXT DEFAULT (datetime('now')),
+    updated_at          TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS logs_calidad (
+    id_log              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_regla            TEXT REFERENCES reglas_calidad(id_regla),
+    tabla_afectada      TEXT,
+    id_registro         TEXT,
+    valor_detectado     TEXT,
+    mensaje             TEXT,
+    severidad           TEXT,
+    created_at          TEXT DEFAULT (datetime('now'))
+);
+
+-- Vistas para KPIs
+CREATE VIEW IF NOT EXISTS v_pedidos_ciclo AS
+SELECT
+    p.id_pedido,
+    p.id_canal,
+    p.fecha_creacion,
+    p.fecha_promesa,
+    p.sla_horas,
+    p.estado,
+    MIN(CASE WHEN e.tipo_evento = 'CREADO' THEN e.timestamp END) AS t_creado,
+    MIN(CASE WHEN e.tipo_evento = 'LIBERADO' THEN e.timestamp END) AS t_liberado,
+    MIN(CASE WHEN e.tipo_evento = 'PICK_INICIO' THEN e.timestamp END) AS t_pick_inicio,
+    MIN(CASE WHEN e.tipo_evento = 'PICK_FIN' THEN e.timestamp END) AS t_pick_fin,
+    MIN(CASE WHEN e.tipo_evento = 'PACK_INICIO' THEN e.timestamp END) AS t_pack_inicio,
+    MIN(CASE WHEN e.tipo_evento = 'LISTO' THEN e.timestamp END) AS t_listo,
+    MIN(CASE WHEN e.tipo_evento = 'DESPACHADO' THEN e.timestamp END) AS t_despachado,
+    (julianday(MIN(CASE WHEN e.tipo_evento = 'DESPACHADO' THEN e.timestamp END)) - julianday(p.fecha_creacion)) * 24 * 60 AS ciclo_total_min,
+    (julianday(MIN(CASE WHEN e.tipo_evento = 'LIBERADO' THEN e.timestamp END)) - julianday(p.fecha_creacion)) * 24 * 60 AS espera_liberacion_min,
+    (julianday(MIN(CASE WHEN e.tipo_evento = 'PICK_FIN' THEN e.timestamp END)) - julianday(MIN(CASE WHEN e.tipo_evento = 'PICK_INICIO' THEN e.timestamp END))) * 24 * 60 AS picking_min,
+    (julianday(MIN(CASE WHEN e.tipo_evento = 'LISTO' THEN e.timestamp END)) - julianday(MIN(CASE WHEN e.tipo_evento = 'PACK_INICIO' THEN e.timestamp END))) * 24 * 60 AS packing_min
+FROM pedidos p
+LEFT JOIN eventos_proceso e ON e.id_proceso = p.id_pedido AND e.tipo_proceso = 'PEDIDO'
+WHERE p.estado IN ('DESPACHADO','ENTREGADO')
+GROUP BY p.id_pedido, p.id_canal, p.fecha_creacion, p.fecha_promesa, p.sla_horas, p.estado;
+
+CREATE VIEW IF NOT EXISTS v_utilizacion_recursos AS
+SELECT
+    recurso,
+    COUNT(*) AS total_tareas,
+    SUM(duracion_seg) AS tiempo_total_seg,
+    SUM(duracion_seg)/3600.0 AS horas_trabajo,
+    COUNT(DISTINCT date(timestamp)) AS dias_activos,
+    AVG(duracion_seg) AS tiempo_promedio_seg
+FROM eventos_proceso
+WHERE tipo_evento IN ('PICK_INICIO','PICK_FIN','PACK_INICIO','LISTO')
+  AND recurso IS NOT NULL
+GROUP BY recurso;
+"""
+
 # ─── FUNCIONES AUX ───────────────────────────────────────────────────────
 
 def get_conn():
@@ -40,36 +432,11 @@ def get_conn():
     return conn
 
 def load_schema(conn):
-    """Carga esquema desde schema.sql (adaptado a SQLite)"""
-    print("📋 Cargando esquema SQL...")
-    with open(SCHEMA_PATH, 'r') as f:
-        schema = f.read()
-
-    # Adaptaciones PostgreSQL -> SQLite
-    schema = schema.replace('BIGSERIAL', 'INTEGER PRIMARY KEY AUTOINCREMENT')
-    schema = schema.replace('UUID PRIMARY KEY DEFAULT gen_random_uuid()', 'TEXT PRIMARY KEY')
-    schema = schema.replace('UUID', 'TEXT')
-    schema = schema.replace('TIMESTAMPTZ', 'TEXT')
-    schema = schema.replace('JSONB', 'TEXT')
-    schema = schema.replace('DECIMAL(', 'REAL')  # SQLite usa REAL
-    schema = schema.replace('GENERATED ALWAYS AS', '')
-    schema = schema.replace('STORED', '')
-    schema = schema.replace('ON CONFLICT (id_canal) DO NOTHING', '')
-    schema = schema.replace('ON CONFLICT (email) DO NOTHING', '')
-    schema = schema.replace('ON CONFLICT (nombre) DO NOTHING', '')
-    schema = schema.replace('ON CONFLICT (codigo) DO NOTHING', '')
-
-    # Ejecutar en chunks (separar por ;)
-    statements = [s.strip() for s in schema.split(';') if s.strip() and not s.strip().startswith('--')]
-    for stmt in statements:
-        try:
-            conn.execute(stmt)
-        except sqlite3.OperationalError as e:
-            # Ignorar errores de columnas computadas, etc.
-            if 'GENERATED' not in stmt and 'STORED' not in stmt:
-                print(f"  ⚠️  {e}")
+    """Crea esquema SQLite nativo"""
+    print("📋 Creando esquema SQLite nativo...")
+    conn.executescript(SCHEMA_SQLITE)
     conn.commit()
-    print("  ✅ Esquema cargado")
+    print("  ✅ Esquema creado")
 
 def load_csv_to_table(conn, table: str, csv_file: Path):
     """Carga CSV a tabla SQLite"""
@@ -90,7 +457,6 @@ def load_csv_to_table(conn, table: str, csv_file: Path):
     cursor = conn.execute(f"PRAGMA table_info({table})")
     table_cols = [row[1] for row in cursor.fetchall()]
 
-    # Filtrar columnas que existen en la tabla
     csv_cols = reader.fieldnames or []
     insert_cols = [c for c in csv_cols if c in table_cols]
 
@@ -173,7 +539,6 @@ def create_demo_data(conn):
         ('BHO002', 'PICKING_B-02', 'SIN_LOTE', None, 40, 1, 0),
         ('CDE001', 'PICKING_C-01', 'SIN_LOTE', None, 30, 0, 0),
         ('CDE002', 'PICKING_C-01', 'SIN_LOTE', None, 25, 0, 0),
-        # Stock reabastecimiento
         ('AEL001', 'REABAST-01', 'SIN_LOTE', None, 200, 0, 0),
         ('AEL002', 'REABAST-01', 'SIN_LOTE', None, 300, 0, 0),
         ('BHO001', 'REABAST-01', 'SIN_LOTE', None, 150, 0, 0),
@@ -225,7 +590,7 @@ def create_demo_data(conn):
 def verify_data(conn):
     """Verifica datos cargados"""
     print("\n🔍 Verificación de datos:")
-    tablas = ['canales', 'transportadoras', 'skus', 'ubicaciones', 'inventario', 'usuarios', 'packing_estaciones', 'reglas_calidad']
+    tablas = ['canales', 'transportadoras', 'skus', 'ubicaciones', 'inventario', 'usuarios', 'packing_estaciones', 'reglas_calidad', 'pedidos', 'lineas_pedido', 'olas', 'picking_tareas', 'packing_tareas', 'devoluciones', 'eventos_proceso', 'outbox_eventos', 'reglas_calidad', 'logs_calidad']
     for t in tablas:
         try:
             count = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
@@ -250,7 +615,7 @@ def main():
     conn = get_conn()
 
     try:
-        # 1. Cargar esquema
+        # 1. Crear esquema
         load_schema(conn)
 
         # 2. Cargar CSVs si existen, sino crear datos demo

@@ -2,16 +2,12 @@
 // MAIN LAYOUT - Wrapper principal con Sidebar + Header + Outlet
 // ============================================================================
 
-import React, { useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { clsx } from 'clsx';
 
 export function MainLayout() {
-  const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Sidebar */}

@@ -170,3 +170,128 @@
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
 }
+/* ============================================================================
+   MODO OSCURO
+   Se aplica con la clase .dark en <html> (ThemeContext).
+   ============================================================================ */
+
+.dark body {
+  background-color: #0b1120 !important;
+  color: #e2e8f0 !important;
+}
+
+.dark .bg-white { background-color: #111827 !important; }
+.dark .bg-gray-50 { background-color: #0b1120 !important; }
+.dark .bg-gray-100 { background-color: #1f2937 !important; }
+.dark .bg-gray-200 { background-color: #374151 !important; }
+.dark .bg-gray-300 { background-color: #4b5563 !important; }
+
+.dark .hover\:bg-gray-50:hover { background-color: #1f2937 !important; }
+.dark .hover\:bg-gray-100:hover { background-color: #334155 !important; }
+.dark .hover\:bg-gray-200:hover { background-color: #475569 !important; }
+
+.dark .text-gray-900 { color: #f8fafc !important; }
+.dark .text-gray-800 { color: #e2e8f0 !important; }
+.dark .text-gray-700 { color: #cbd5e1 !important; }
+.dark .text-gray-600 { color: #94a3b8 !important; }
+.dark .text-gray-500 { color: #94a3b8 !important; }
+.dark .text-gray-400 { color: #64748b !important; }
+
+.dark .border-gray-100,
+.dark .border-gray-200,
+.dark .border-gray-300 { border-color: #1f2937 !important; }
+
+.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: #1f2937 !important; }
+.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) { border-color: #1e293b !important; }
+
+.dark .card {
+  background-color: #111827 !important;
+  border-color: #1f2937 !important;
+}
+.dark .card-footer { background-color: #0f172a !important; }
+
+.dark .input {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+.dark .input::placeholder { color: #64748b !important; }
+
+.dark .table th {
+  background-color: #0f172a !important;
+  color: #94a3b8 !important;
+  border-color: #1f2937 !important;
+}
+.dark .table td { border-color: #1f2937 !important; }
+.dark .table td:hover { background-color: #1e293b !important; }
+.dark .table-container { border-color: #1f2937 !important; }
+
+.dark .sidebar-link { color: #94a3b8 !important; }
+.dark .sidebar-link:hover { background-color: #1e293b !important; color: #f1f5f9 !important; }
+.dark .sidebar-link-active { background-color: #1e3a8a !important; color: #93c5fd !important; }
+
+.dark .bg-primary-50 { background-color: #172554 !important; }
+.dark .bg-primary-100 { background-color: #1e3a8a !important; }
+.dark .text-primary-600 { color: #60a5fa !important; }
+.dark .text-primary-700,
+.dark .text-primary-800,
+.dark .text-primary-900 { color: #93c5fd !important; }
+.dark .border-primary-200 { border-color: #1e40af !important; }
+
+.dark .bg-success-50,
+.dark .bg-success-100 { background-color: #052e16 !important; }
+.dark .text-success-600,
+.dark .text-success-700 { color: #4ade80 !important; }
+
+.dark .bg-warning-50,
+.dark .bg-warning-100 { background-color: #451a03 !important; }
+.dark .text-warning-600,
+.dark .text-warning-700 { color: #fbbf24 !important; }
+
+.dark .bg-danger-50,
+.dark .bg-danger-100 { background-color: #450a0a !important; }
+.dark .text-danger-600,
+.dark .text-danger-700 { color: #f87171 !important; }
+.dark .border-danger-200 { border-color: #7f1d1d !important; }
+
+.dark .bg-blue-100 { background-color: #1e3a8a !important; }
+.dark .text-blue-600,
+.dark .text-blue-800 { color: #93c5fd !important; }
+.dark .bg-green-100 { background-color: #14532d !important; }
+.dark .text-green-600,
+.dark .text-green-800 { color: #86efac !important; }
+.dark .bg-orange-100 { background-color: #7c2d12 !important; }
+.dark .text-orange-600,
+.dark .text-orange-800 { color: #fdba74 !important; }
+.dark .bg-purple-100 { background-color: #3b0764 !important; }
+.dark .text-purple-600,
+.dark .text-purple-800 { color: #d8b4fe !important; }
+.dark .bg-teal-100 { background-color: #134e4a !important; }
+.dark .text-teal-600 { color: #5eead4 !important; }
+.dark .bg-indigo-100 { background-color: #312e81 !important; }
+.dark .text-indigo-600 { color: #a5b4fc !important; }
+.dark .bg-red-100 { background-color: #7f1d1d !important; }
+.dark .text-red-800 { color: #fca5a5 !important; }
+.dark .bg-pink-100 { background-color: #831843 !important; }
+.dark .text-pink-800 { color: #f9a8d4 !important; }
+.dark .bg-gray-100.text-gray-800 { background-color: #334155 !important; color: #e2e8f0 !important; }
+
+.dark .bg-primary-50\/50,
+.dark .bg-danger-50\/50,
+.dark .bg-white\/80 { background-color: rgba(30, 41, 59, 0.65) !important; }
+
+.dark .shadow-sm,
+.dark .shadow-md,
+.dark .shadow-lg,
+.dark .shadow-xl {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55) !important;
+}
+
+.dark ::selection { background-color: #1d4ed8; color: #ffffff; }
+
+.dark .skeleton {
+  background: linear-gradient(90deg, #1f2937 25%, #334155 50%, #1f2937 75%) !important;
+  background-size: 200% 100%;
+}
+
+.dark .border-dashed { border-color: #334155 !important; }

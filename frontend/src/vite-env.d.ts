@@ -1,31 +1,36 @@
 /// <reference types="vite/client" />
 
-declare module '@types' {
-  export * from './types';
-}
-
+// Module declarations for path aliases
 declare module '@components/*' {
-  export * from './components/*';
+  export * from '../components/*';
 }
 
 declare module '@pages/*' {
-  export * from './pages/*';
+  export * from '../pages/*';
 }
 
 declare module '@hooks/*' {
-  export * from './hooks/*';
+  export * from '../hooks/*';
 }
 
 declare module '@context/*' {
-  export * from './context/*';
+  export * from '../context/*';
 }
 
 declare module '@services/*' {
-  export * from './services/*';
+  export * from '../services/*';
+}
+
+declare module '@types/*' {
+  export * from '../types/*';
 }
 
 declare module '@utils/*' {
-  export * from './utils/*';
+  export * from '../utils/*';
+}
+
+declare module '@styles/*' {
+  export * from '../styles/*';
 }
 
 interface ImportMetaEnv {

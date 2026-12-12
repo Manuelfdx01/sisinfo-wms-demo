@@ -4,6 +4,7 @@
 // ============================================================================
 
 import React, { useState, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search, Filter, Download, Upload, Eye, Edit, Trash2, Check, X,
@@ -12,8 +13,11 @@ import {
   MoreHorizontal, Calendar, User, MapPin, DollarSign
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { pedidosService } from '@services/api';
-import type { Pedido, PedidoEstado, LineaPedido } from '@types';
+import { pedidosService } from '../services/api';
+import { useWmsData } from '../context/WmsDataContext';
+import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../types';
+import type { Pedido, PedidoEstado, LineaPedido } from '../types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toast } from 'react-hot-toast';
@@ -36,6 +40,12 @@ const CANALES = ['mercado_libre', 'tienda_propia', 'amazon', 'linio'];
 
 export function Pedidos() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { pedidos: pedidosDemo, crearOla, cancelarPedidos } = useWmsData();
+  const puedeCrear = user ? hasPermission(user.rol, 'pedidos:create') : false;
+  const puedeGestionar = user ? hasPermission(user.rol, 'pedidos:manage') : false;
+  const puedeCrearOlas = user ? hasPermission(user.rol, 'olas:manage') : false;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [filters, setFilters] = useState({
@@ -56,11 +66,25 @@ export function Pedidos() {
     queryKey: ['pedidos', page, pageSize, filters, sort],
     queryFn: () => pedidosService.list({ ...filters, page, page_size: pageSize, ordenar_por: sort.campo, orden: sort.direccion }),
     placeholderData: (previous) => previous,
+    retry: 1,
   });
 
-  const pedidos = data?.data || [];
-  const total = data?.total || 0;
-  const totalPages = data?.total_pages || 1;
+  // Si el backend no responde, mostramos los pedidos del flujo demo compartido
+  const pedidosDemoFiltrados = useMemo(() => pedidosDemo.filter(pedido => {
+    const texto = `${pedido.id_pedido} ${pedido.id_canal} ${pedido.id_cliente} ${String(pedido.metadata_json.cliente ?? '')}`.toLowerCase();
+    const coincideBusqueda = !filters.search || texto.includes(filters.search.toLowerCase());
+    const coincideEstado = !filters.estado || pedido.estado === filters.estado;
+    const coincideCanal = !filters.id_canal || pedido.id_canal === filters.id_canal;
+    const enRiesgo = (new Date(pedido.fecha_promesa).getTime() - Date.now()) < 4 * 3600_000
+      && !['DESPACHADO', 'ENTREGADO', 'CANCELADO', 'DEVUELTO'].includes(pedido.estado);
+    const coincideSla = !filters.sla_riesgo || enRiesgo;
+    return coincideBusqueda && coincideEstado && coincideCanal && coincideSla;
+  }), [pedidosDemo, filters]);
+
+  const pedidosApi = data?.data ?? [];
+  const pedidos: Pedido[] = pedidosApi.length > 0 ? pedidosApi : pedidosDemoFiltrados;
+  const total = pedidosApi.length > 0 ? (data?.total ?? 0) : pedidosDemoFiltrados.length;
+  const totalPages = pedidosApi.length > 0 ? (data?.total_pages ?? 1) : 1;
 
   // Mutations
   const cancelMutation = useMutation({
@@ -113,6 +137,29 @@ export function Pedidos() {
     return horasRestantes < 4 && !['DESPACHADO', 'ENTREGADO', 'CANCELADO', 'DEVUELTO'].includes(pedido.estado);
   };
 
+  const exportarPedidos = () => {
+    const encabezados = ['id_pedido', 'cliente', 'canal', 'sku', 'unidades', 'estado', 'fecha_promesa'];
+    const filas = pedidos.map(p => [
+      p.id_pedido,
+      String(p.metadata_json.cliente ?? p.id_cliente),
+      p.id_canal,
+      String(p.metadata_json.sku ?? ''),
+      p.total_unidades,
+      p.estado,
+      p.fecha_promesa,
+    ]);
+    const csv = [encabezados, ...filas]
+      .map(fila => fila.map(valor => `"${String(valor).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = `pedidos_${new Date().toISOString().slice(0, 10)}.csv`;
+    enlace.click();
+    URL.revokeObjectURL(url);
+    toast.success(`${filas.length} pedido(s) exportados.`);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header + Filtros */}
@@ -122,9 +169,9 @@ export function Pedidos() {
           <p className="page-subtitle">{total.toLocaleString()} pedidos • {pedidos.filter(isSlaRiesgo).length} en riesgo SLA</p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="btn btn-secondary btn-sm"><Download className="w-4 h-4" /> Exportar</button>
-          <button className="btn btn-secondary btn-sm"><Upload className="w-4 h-4" /> Importar</button>
-          <button className="btn btn-primary btn-sm"><Plus className="w-4 h-4" /> Nuevo Pedido</button>
+          <button className="btn btn-secondary btn-sm" onClick={exportarPedidos}><Download className="w-4 h-4" /> Exportar</button>
+          {puedeCrear && <button className="btn btn-secondary btn-sm" onClick={() => navigate('/pedidos/importar')}><Upload className="w-4 h-4" /> Importar</button>}
+          {puedeCrear && <button className="btn btn-primary btn-sm" onClick={() => navigate('/pedidos/nuevo')}><Plus className="w-4 h-4" /> Nuevo Pedido</button>}
         </div>
       </div>
 
@@ -155,7 +202,7 @@ export function Pedidos() {
         <div className="flex items-center gap-4">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={filters.sla_riesgo} onChange={(e) => setFilters({ ...filters, sla_riesgo: e.target.checked })} className="w-4 h-4 text-primary-600 border-gray-300 rounded" />
-            Solo pedidos en riesgo SLA (<4h)
+            Solo pedidos en riesgo SLA ({'<4h'})
           </label>
           <button onClick={() => setFilters({ search: '', estado: '', id_canal: '', fecha_desde: '', fecha_hasta: '', sla_riesgo: false })} className="btn btn-ghost btn-sm">
             <X className="w-4 h-4" /> Limpiar
@@ -169,17 +216,12 @@ export function Pedidos() {
           <div className="flex items-center justify-between">
             <span className="font-medium text-primary-700">{selectedPedidos.length} pedidos seleccionados</span>
             <div className="flex items-center gap-2">
-              <select className="input w-auto" id="bulk-ola">
-                <option value="">Seleccionar ola...</option>
-                <option value="OLA-001">OLA-001 (Mismo día)</option>
-                <option value="OLA-002">OLA-002 (Estándar)</option>
-              </select>
-              <button onClick={() => { const ola = (document.getElementById('bulk-ola') as HTMLSelectElement).value; if (ola) bulkAssignOlaMutation.mutate({ ids: selectedPedidos, id_ola: ola }); }} className="btn btn-primary btn-sm" disabled={bulkAssignOlaMutation.isPending}>
-                <RotateCcw className="w-4 h-4" /> Asignar Ola
-              </button>
-              <button onClick={() => { const motivo = prompt('Motivo cancelación:'); if (motivo) bulkCancelMutation.mutate({ ids: selectedPedidos, motivo }); }} className="btn btn-danger btn-sm" disabled={bulkCancelMutation.isPending}>
+              {puedeCrearOlas && <button onClick={() => { const res = crearOla(selectedPedidos); if (res.ok) { toast.success(res.message); setSelectedPedidos([]); } else { toast.error(res.message); } }} className="btn btn-primary btn-sm">
+                <RotateCcw className="w-4 h-4" /> Liberar en nueva ola
+              </button>}
+              {puedeGestionar && <button onClick={() => { const res = cancelarPedidos(selectedPedidos); if (res.ok) { toast.success(res.message); setSelectedPedidos([]); } else { toast.error(res.message); } }} className="btn btn-danger btn-sm">
                 <X className="w-4 h-4" /> Cancelar
-              </button>
+              </button>}
               <button onClick={() => setSelectedPedidos([])} className="btn btn-ghost btn-sm">Deseleccionar</button>
             </div>
           </div>
@@ -229,7 +271,7 @@ export function Pedidos() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
+                {isLoading && pedidos.length === 0 ? (
                   <tr><td colSpan={9} className="text-center py-12"><div className="flex items-center justify-center gap-2"><svg className="animate-spin h-6 w-6 text-primary-600" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg><span>Cargando...</span></div></td></tr>
                 ) : pedidos.length === 0 ? (
                   <tr><td colSpan={9} className="text-center py-12 text-gray-500">No se encontraron pedidos</td></tr>

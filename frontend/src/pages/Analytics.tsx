@@ -9,7 +9,8 @@ import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3, Zap, TrendingUp, TrendingDown, Target, AlertTriangle,
   RotateCcw, Search, Filter, Download, RefreshCw, Clock, Package,
-  Truck, Warehouse, Users, Activity, GitBranch, Eye, Settings
+  Truck, Warehouse, Users, Activity, GitBranch, Eye, Settings,
+  ShoppingCart
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import {
@@ -17,10 +18,13 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
   AreaChart, Area, ScatterChart, Scatter, XAxis as ScatterXAxis, YAxis as ScatterYAxis
 } from 'recharts';
-import { analyticsService } from '@services/api';
-import type { KPISnapshot, KPIHistorico, AnalisisCuelloBotella, SimulacionTOCResultado, EventoProceso } from '@types';
+import { analyticsService } from '../services/api';
+import { useWmsData } from '../context/WmsDataContext';
+import type { KPISnapshot, KPIHistorico, AnalisisCuelloBotella, SimulacionTOCResultado, EventoProceso, UtilizacionRecurso } from '../types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 
 const COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
 
@@ -28,6 +32,14 @@ export function Analytics() {
   const [view, setView] = useState<'kpis' | 'toc' | 'cuellos' | 'process-mining' | 'reportes'>('kpis');
   const [timeRange, setTimeRange] = useState<'24h' | '7d' | '30d' | '90d'>('7d');
   const [selectedProceso, setSelectedProceso] = useState<'PEDIDO' | 'OLA' | 'PICKING_TAREA' | 'PACKING_TAREA' | 'DEVOLUCION'>('PEDIDO');
+
+  const { pedidos: pedidosFlujo, picking, packing, eventos } = useWmsData();
+  const pickingCompletadas = picking.filter(t => t.estado === 'COMPLETADA').length;
+  const packingCompletadas = packing.filter(t => t.estado === 'COMPLETADA').length;
+  const pedidosDespachados = pedidosFlujo.filter(p => p.estado === 'DESPACHADO').length;
+  const pedidosEnProceso = pedidosFlujo.filter(p =>
+    ['EN_OLA', 'PICKING', 'PACKING'].includes(p.estado),
+  ).length;
 
   const { data: kpisData } = useQuery({
     queryKey: ['analytics', 'kpis', timeRange],
@@ -96,6 +108,32 @@ export function Analytics() {
         </div>
       </div>
 
+      {/* Trazabilidad en vivo: lo que hacen los demás roles alimenta estos indicadores */}
+      <div className="card p-4 border-l-4 border-primary-500">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-primary-100 flex items-center justify-center flex-shrink-0">
+              <Activity className="w-5 h-5 text-primary-600" />
+            </div>
+            <div>
+              <p className="font-semibold text-gray-900">Datos vivos del flujo</p>
+              <p className="text-xs text-gray-500">
+                Alimentado por las acciones de coordinación, picking y packing · {eventos.length} eventos auditados
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="badge bg-orange-100 text-orange-800">{pedidosEnProceso} pedidos en proceso</span>
+            <span className="badge bg-purple-100 text-purple-600">{pickingCompletadas} pickings completados</span>
+            <span className="badge bg-teal-100 text-teal-600">{packingCompletadas} empaques completados</span>
+            <span className="badge bg-indigo-100 text-indigo-600">{pedidosDespachados} despachados</span>
+            <Link to="/operacion" className="btn btn-secondary btn-sm ml-1">
+              Ver operación <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </div>
+
       {/* Navegación por vistas */}
       <div className="card overflow-hidden">
         <div className="border-b border-gray-200">
@@ -122,12 +160,12 @@ export function Analytics() {
         </div>
 
         <div className="card-body p-0">
-          {view === 'kpis' && <KPIsView kpis={kpisActuales.data} historico={kpisData?.data || []} />}
-          {view === 'toc' && <TOCView tocData={tocData?.data || []} />}
-          {view === 'cuellos' && <CuellosView cuellos={cuellosData?.data || []} recursos={recursosData?.data || []} />}
+          {view === 'kpis' && <KPIsView kpis={kpisActuales.data} historico={kpisData || []} />}
+          {view === 'toc' && <TOCView tocData={tocData || []} />}
+          {view === 'cuellos' && <CuellosView cuellos={cuellosData || []} recursos={recursosData || []} />}
           {view === 'process-mining' && <ProcessMiningView
-            eventos={pmData?.data || []}
-            variantes={variantsData?.data || []}
+            eventos={pmData || []}
+            variantes={variantsData || []}
             selectedProceso={selectedProceso}
             onProcesoChange={setSelectedProceso}
           />}
@@ -205,12 +243,12 @@ function KPIsView({ kpis, historico }: any) {
               <LineChart data={historico.length > 0 ? historico : generateMockKPIHistorico()}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="fecha" tickFormatter={v => format(new Date(v), 'dd/MM')} />
-                <YAxis />
+                <YAxis yAxisId="left" />
                 <Tooltip />
                 <Legend />
                 <Line yAxisId="left" type="monotone" dataKey="ciclo_promedio_horas" name="Ciclo (h)" stroke="#3b82f6" strokeWidth={2} dot={false} />
                 <Line yAxisId="right" type="monotone" dataKey="pedido_perfecto_pct" name="Perfecto (%)" stroke="#22c55e" strokeWidth={2} dot={false} />
-                <YAxis orientation="right" domain={[90, 100]} />
+                <YAxis yAxisId="right" orientation="right" domain={[90, 100]} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -299,7 +337,7 @@ function TOCView({ tocData }: any) {
       <div className="relative">
         <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gray-200" />
         <div className="space-y-8">
-          {pasos.map((paso, i) => (
+          {pasos.map((paso: any, i: number) => (
             <div key={paso.paso} className="relative flex items-start gap-4">
               <div className={clsx('relative z-10 w-16 h-16 rounded-full flex items-center justify-center flex-shrink-0',
                 paso.mejora > 0 ? 'bg-success-100 border-4 border-success-500' : 'bg-primary-100 border-4 border-primary-500'
@@ -394,9 +432,9 @@ function CuellosView({ cuellos, recursos }: any) {
       {/* Resumen Restricción Actual */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
-          { label: 'Restricción Actual', value: cuellos.find(c => c.es_restriccion)?.recurso || 'Packing integrado', icon: Zap, color: 'danger' },
-          { label: 'Utilización', value: `${cuellos.find(c => c.es_restriccion)?.utilizacion_pct?.toFixed(1) || '83.1'}%`, icon: Target, color: 'warning' },
-          { label: 'Capacidad Sistema', value: `${cuellos.find(c => c.es_restriccion)?.capacidad_actual || 1444} ped/día`, icon: Package, color: 'primary' },
+          { label: 'Restricción Actual', value: cuellos.find((c: any) => c.es_restriccion)?.recurso || 'Packing integrado', icon: Zap, color: 'danger' },
+          { label: 'Utilización', value: `${cuellos.find((c: any) => c.es_restriccion)?.utilizacion_pct?.toFixed(1) || '83.1'}%`, icon: Target, color: 'warning' },
+          { label: 'Capacidad Sistema', value: `${cuellos.find((c: any) => c.es_restriccion)?.capacidad_actual || 1444} ped/día`, icon: Package, color: 'primary' },
         ].map((item, i) => (
           <div key={i} className={clsx('card p-5 text-center border-l-4', `border-${item.color}-500`)}>
             <item.icon className={clsx('w-10 h-10 mx-auto mb-3', `text-${item.color}-600`)} />
@@ -426,7 +464,7 @@ function CuellosView({ cuellos, recursos }: any) {
                 </tr>
               </thead>
               <tbody>
-                {recursos.length > 0 ? recursos.map(r => (
+                {recursos.length > 0 ? recursos.map((r: any) => (
                   <tr key={r.recurso_id}>
                     <td className="font-medium">{r.nombre}</td>
                     <td><span className="badge bg-gray-100 text-gray-700">{r.recurso_tipo}</span></td>

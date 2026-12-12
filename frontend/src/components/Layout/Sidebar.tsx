@@ -4,9 +4,11 @@
 
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { useAuth } from '@context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
+import { getRoleDisplayName, getRoleColor } from '../../types';
 import {
   LayoutDashboard,
+  Activity,
   Package,
   Truck,
   RotateCcw,
@@ -19,12 +21,10 @@ import {
   ShoppingCart,
   FileText,
   Bell,
-  HelpCircle,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { getRoleColor } from '@types';
 
 interface NavItem {
   label: string;
@@ -41,7 +41,11 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Dashboard',
     href: '/dashboard',
     icon: <LayoutDashboard className="w-5 h-5" />,
-    permissions: ['analytics:read'],
+  },
+  {
+    label: 'Operación en Vivo',
+    href: '/operacion',
+    icon: <Activity className="w-5 h-5" />,
   },
   {
     label: 'Pedidos',
@@ -325,7 +329,7 @@ function NavItemComponent({
         {item.icon}
         {item.badge && (
           <span className="absolute -top-1 -right-1 bg-danger-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">
-            {item.badge > 99 ? '99+' : item.badge}
+            {Number(item.badge) > 99 ? '99+' : item.badge}
           </span>
         )}
       </NavLink>
@@ -350,7 +354,7 @@ function NavItemComponent({
           <span className="flex-1 truncate">{item.label}</span>
           {item.badge && (
             <span className="badge bg-primary-100 text-primary-700 ml-auto">
-              {item.badge > 99 ? '99+' : item.badge}
+              {Number(item.badge) > 99 ? '99+' : item.badge}
             </span>
           )}
           <ChevronRight
@@ -371,7 +375,7 @@ function NavItemComponent({
           <span>{item.label}</span>
           {item.badge && (
             <span className="badge bg-primary-100 text-primary-700 ml-auto">
-              {item.badge > 99 ? '99+' : item.badge}
+              {Number(item.badge) > 99 ? '99+' : item.badge}
             </span>
           )}
         </NavLink>
@@ -383,7 +387,27 @@ function NavItemComponent({
           role="region"
           aria-label={`${item.label} submenu`}
           className={clsx('mt-1 ml-6 space-y-0.5 border-l border-gray-200 pl-2', !isOpen && 'hidden')}
-        )}
+        >
+          {item.children?.map((child) => (
+            <NavLink
+              key={child.href}
+              to={child.href}
+              className={clsx(
+                'sidebar-link',
+                location.pathname === child.href && 'sidebar-link-active'
+              )}
+              aria-current={location.pathname === child.href ? 'page' : undefined}
+            >
+              <span className="sidebar-link-icon">{child.icon}</span>
+              <span>{child.label}</span>
+              {child.badge && (
+                <span className="badge bg-primary-100 text-primary-700 ml-auto">
+                  {Number(child.badge) > 99 ? '99+' : child.badge}
+                </span>
+              )}
+            </NavLink>
+          ))}
+        </div>
       )}
     </div>
   );

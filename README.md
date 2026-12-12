@@ -6,6 +6,24 @@
 
 ---
 
+## 🧭 Qué tipo de producto es
+
+Este proyecto es un **WMS (Warehouse Management System) para fulfillment de e-commerce**: el software que opera el almacén cuando un pedido ya fue vendido en un canal (Mercado Libre, Amazon, Shopify, tienda propia) y debe prepararse, empacarse, despacharse y, si aplica, gestionarse su devolución.
+
+| Aspecto | Definición |
+|---------|------------|
+| **Categoría** | WMS / plataforma de fulfillment |
+| **Vertical** | E-commerce y operadores logísticos (3PL) |
+| **Alcance funcional** | Pedidos multicanal → olas → picking → packing → despacho → devoluciones, con analítica y process mining |
+| **Modelo de negocio** | SaaS B2B por suscripción (pedidos/mes, almacenes, usuarios, integraciones) o licencia on-premise para retailers/3PL grandes |
+| **Estado del repositorio** | **MVP / demo funcional académica**, no un SaaS en producción |
+
+**Qué no es:** una tienda online, un ERP, un TMS de transporte ni solo un dashboard. Es la capa de operación del almacén y fulfillment entre los canales de venta y las transportadoras.
+
+> **Importante:** el login, los datos y el flujo entre roles de esta demo son simulados en el navegador (`localStorage`). Aún no hay backend, multi-tenancy, Keycloak ni base de datos reales. **Vercel solo publica el frontend** para mostrar el funcionamiento; no convierte el proyecto en un SaaS productivo.
+
+---
+
 ## 🎯 Qué muestra este demo
 
 | Componente | Qué valida del documento |
@@ -16,8 +34,12 @@
 | **Simulador Order-to-Ship** | Compara modo AS-IS (orden x orden) vs TO-BE (olas + lotes) en vivo |
 | **Modelo ER + SQL** | Esquema físico normalizado listo para PostgreSQL/SQLite |
 | **Eventos proceso** | Tabla `evento_proceso` para Process Mining / Fase 0 medición real |
-| **Frontend React** | Módulos por rol: Dashboard, Pedidos, Olás, Picking, Packing, Inventario, Despacho, Devoluciones, Analytics, Import/Export |
-| **Import/Export** | CSV, XLSX, JSON, SQL con validación reglas calidad (Sección 9.4) |
+| **Frontend React** | Módulos por rol con datos y acciones simuladas: Dashboard, Operación, Pedidos, Olás, Picking, Packing, Inventario, Despacho, Devoluciones, Analytics, Maestros, Usuarios, Configuración e Import/Export |
+| **Operación en Vivo** | Flujo compartido entre roles: coordinador crea ola → picker prepara → packer empaca → coordinador despacha, con bitácora y trazabilidad |
+| **Datos demo completos** | 24 pedidos, olas, tareas de picking/packing, manifiestos, 8 SKUs, 8 registros de inventario, 5 devoluciones, canales, transportadoras, 12 usuarios y eventos, persistentes en el navegador |
+| **Gestión de usuarios** | Alta, edición, baja e inicio de sesión con usuarios creados; RBAC por rol y zona, con protección del último administrador |
+| **Modo oscuro** | Tema claro/oscuro persistente en toda la aplicación |
+| **Import/Export** | CSV, XLSX, JSON, SQL con validación reglas calidad (Sección 9.4); la importación de pedidos también funciona 100% en el navegador |
 
 ---
 
@@ -41,13 +63,65 @@ npm run dev
 ```
 Se abre en `http://localhost:3000`
 
+> La demo funciona **sin backend**: autenticación y datos operativos son mock/`localStorage`. El flujo entre roles está en `http://localhost:3000/operacion`.
+
 **Credenciales demo:**
 | Usuario | Rol | Password |
 |---------|-----|----------|
 | coord.operaciones@empresa.com | COORDINADOR_OLAS | demo123 |
+| admin.wms@empresa.com | ADMIN_WMS | demo123 |
 | analista.datos@empresa.com | ANALISTA_DATOS | demo123 |
 | picker1@empresa.com | PICKER | demo123 |
 | packer1@empresa.com | PACKER | demo123 |
+
+> El administrador puede crear más usuarios en **Maestros → Usuarios** y entrar con ellos usando la contraseña demo definida al crearlos (por defecto `demo123`).
+
+> Dentro de **Operación en Vivo** puedes cambiar de rol sin cerrar sesión con los botones “Probar como otro rol”. El estado compartido se conserva para que veas el impacto de cada perfil.
+
+---
+
+## ☁️ Despliegue en Vercel (solo demostración)
+
+Vercel se usa únicamente para **publicar el frontend React/Vite** y obtener una URL de demostración. No aloja el backend ni convierte el proyecto en un SaaS.
+
+La configuración ya está en `frontend/vercel.json`:
+
+```json
+{
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}
+```
+
+El *rewrite* es necesario para que React Router funcione al recargar rutas como `/operacion`.
+
+**Pasos:**
+
+1. Subir los cambios a GitHub:
+   ```bash
+   cd sisinfo-wms-demo
+   git add .
+   git commit -m "feat: modo oscuro, datos por rol y centro de operaciones"
+   git push origin main
+   ```
+2. En Vercel: **Add New Project → Import Git Repository**.
+3. Configurar el proyecto:
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** Vite
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+4. **No se requieren variables de entorno** para la demo (login y datos son locales).
+5. **Deploy**.
+
+**Alcance y limitaciones de la demo en Vercel:**
+
+- Solo se publica el frontend; el backend FastAPI/PostgreSQL y Streamlit no forman parte de este despliegue.
+- Los módulos de la demo usan datos precargados y acciones simuladas en el navegador: pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, usuarios y configuración. Los cambios se guardan en `localStorage` y no se sincronizan entre dispositivos ni navegadores.
+- Algunas operaciones heredadas de **Import/Export** todavía están diseñadas para la API real; la importación CSV específica de pedidos sí funciona localmente desde **Pedidos → Importar Pedidos**.
+- El plan **Hobby de Vercel** es para proyectos personales/no comerciales. Para una demo académica es suficiente; un uso comercial requeriría un plan de pago.
+- Streamlit, si se quiere mostrar, debe desplegarse aparte (Streamlit Community Cloud, Render, etc.).
 
 ---
 
@@ -77,23 +151,35 @@ sisinfo-wms-demo/
 │   │   │   └── Layout/           # Sidebar, Header, MainLayout
 │   │   ├── pages/                # Páginas por módulo
 │   │   │   ├── Dashboard.tsx     # KPIs, Cuadrilátero, Alertas
+│   │   │   ├── OperationCenter.tsx # Flujo en vivo entre roles
 │   │   │   ├── Pedidos.tsx       # Gestión pedidos + bulk ops
+│   │   │   ├── PedidosExtras.tsx # Riesgo SLA, nuevo pedido, importar CSV
+│   │   │   ├── Olas.tsx          # Crear, listar y optimizar olas
+│   │   │   ├── Picking.tsx       # Tareas, rutas RF y productividad
+│   │   │   ├── Packing.tsx       # Tareas, estaciones y cola
+│   │   │   ├── Inventario.tsx    # Stock, ubicaciones, movimientos, conteo
+│   │   │   ├── Despacho.tsx      # Manifiestos, listos y transportadoras
+│   │   │   ├── Devoluciones.tsx  # RMA, triaje, reingreso y KPIs
+│   │   │   ├── Maestros.tsx      # SKUs, canales, transportadoras, reglas
+│   │   │   ├── Usuarios.tsx      # CRUD de usuarios y RBAC
+│   │   │   ├── Configuracion.tsx # Parámetros, integraciones, auditoría
 │   │   │   ├── Analytics.tsx     # KPIs, TOC, Process Mining
 │   │   │   └── ImportExport.tsx  # Import/Export CSV/XLSX/JSON/SQL
-│   │   ├── context/              # AuthContext (RBAC, JWT)
+│   │   ├── components/ModuleUI.tsx # Encabezados, modales y métricas compartidas
+│   │   ├── context/              # AuthContext, ThemeContext, WmsDataContext
 │   │   ├── services/             # API service (axios + interceptors)
 │   │   ├── types/                # TypeScript types centralizados
 │   │   ├── hooks/                # Custom hooks
 │   │   ├── utils/                # Utilidades
 │   │   └── styles/               # Tailwind + CSS global
+│   ├── vercel.json               # Configuración de despliegue en Vercel
 │   ├── package.json
 │   ├── tsconfig.json
 │   ├── vite.config.ts
 │   └── tailwind.config.js
 ├── docs/
 │   ├── 01-catalogo-si.md         # Ficha Catálogo SI (MGGTI.LI.SI.02)
-│   ├── 02-arquitectura-referencia.md  # Arquitectura Referencia (MGGTI.LI.SI.14)
-│   └── arquitectura.md           # Resumen arquitectura SOA
+│   └── 02-arquitectura-referencia.md  # Arquitectura Referencia (MGGTI.LI.SI.14)
 ├── presentation/
 │   └── slides.md                 # Slides Markdown (Marp/Reveal.js)
 ├── requirements.txt
@@ -113,9 +199,54 @@ sisinfo-wms-demo/
 | 3-4 | **Analytics > TOC** - 5 pasos restricción | "TOC demuestra: mejorar solo picking mueve cuello a etiquetado → packing" |
 | 4-5 | **Analytics > Cuellos Botella** - Tiempo real | "Restricción actual: Packing 83% - gatillo auto a 90% util" |
 | 5-6 | **Analytics > Process Mining** - Variantes | "87% conformidad - 13% desviaciones detectadas (faltantes, daños)" |
-| 6-7 | **Pedidos** - Filtros, riesgo SLA, bulk ops | "Gestión completa: 50 pedidos demo, 12 en riesgo SLA, asignar ola masivo" |
+| 6-7 | **Pedidos** - Filtros, riesgo SLA, bulk ops | "Gestión sobre los datos compartidos: riesgo SLA, liberar en nueva ola y cancelar en masa" |
 | 7-8 | **Import/Export** - Plantillas, validación | "Exportar 12 tablas a XLSX/JSON/SQL + Importar con reglas calidad Sección 9.4" |
 | 8-9 | **Arquitectura** - SOA, Saga, RBAC, DRP | "Multi-AZ Activo-Activo, RTO 15min, Saga/Outbox sin 2PC, RF offline-first" |
+| 9-11 | **Operación en Vivo** - crear ola como Coordinador | "La ola genera tareas de picking automáticamente para el equipo" |
+| 11-12 | Cambiar a **Picker** - iniciar y completar picking | "El pedido pasa solo a la cola de Packing" |
+| 12-13 | Cambiar a **Packer** - completar empaque | "El coordinador ya lo ve listo para despacho" |
+| 13-14 | Volver a **Coordinador** - generar manifiesto | "El pedido queda despachado y visible para todos los roles" |
+| 14-15 | Cambiar a **Analista** - revisar bitácora y KPIs | "La analítica refleja el efecto real de las acciones de cada rol" |
+
+---
+
+## 🧩 Módulos con datos y acciones simuladas
+
+Todos los módulos leen y escriben el mismo estado persistido en `localStorage` (`wms_demo_state_v1`). La interfaz respeta los permisos del rol activo.
+
+| Módulo | Datos precargados | Acciones disponibles |
+|--------|-------------------|----------------------|
+| **Pedidos** | 24 pedidos multicanal | Filtrar, ver riesgo SLA, crear pedido manual, importar CSV, liberar ola y cancelar en masa |
+| **Olás** | 4 olas con pedidos asociados | Crear ola por SLA, seleccionar pedidos, optimizar por riesgo, expandir detalle |
+| **Picking** | Tareas generadas por las olas | Iniciar/completar tareas, ver rutas por zona y productividad |
+| **Packing** | Cola de empaque por estación | Completar empaques, ver estaciones y estadísticas |
+| **Inventario** | 8 registros con lote, clase ABC y stock | Registrar stock, ajustar cantidades, eliminar, ver ubicaciones, movimientos, conteo y reabastecimiento |
+| **Despacho** | Manifiestos y pedidos listos | Generar manifiesto, despachar y consultar transportadoras |
+| **Devoluciones** | 5 RMA en distintos estados | Registrar RMA, triar (reingreso, reproceso, merma, donación), ver KPIs |
+| **Maestros** | 8 SKUs, canales y 4 transportadoras | Crear/editar/eliminar SKUs, canales y transportadoras; activar reglas de calidad |
+| **Usuarios** | 12 usuarios con 10 roles | Crear, editar, activar/desactivar, eliminar e iniciar sesión como cualquier usuario activo |
+| **Configuración** | Parámetros, integraciones y bitácora | Ajustar umbrales, toggles operativos y revisar auditoría |
+| **Analytics** | KPIs, TOC, process mining | Visualización de solo lectura y exportación |
+
+> **Permisos:** el menú y los botones se ocultan o bloquean según el rol. Por ejemplo, un picker no puede crear olas y un analista no puede modificar inventario. Los cambios de un rol se ven al iniciar sesión con otro.
+
+---
+
+## 🔄 Flujo entre roles (guion corto)
+
+La demo conserva el estado en `localStorage`, así que las acciones de un rol se ven al cambiar de perfil:
+
+1. **Coordinador de Olas** (`coord.operaciones@empresa.com`): entra a **Operación en Vivo**, selecciona pedidos pendientes y pulsa **Crear ola**.
+   - Se generan tareas de picking visibles para los pickers.
+2. **Picker** (`picker1@empresa.com`): inicia y completa una tarea de picking.
+   - El pedido pasa automáticamente a la cola de **Packing**.
+3. **Packer** (`packer1@empresa.com`): completa el empaque.
+   - El pedido queda **Listo para despacho** y visible para coordinación.
+4. **Coordinador de Olas**: genera el **manifiesto** con la transportadora.
+   - El pedido pasa a **Despachado**.
+5. **Analista** (`analista.datos@empresa.com`): revisa la **bitácora**, la trazabilidad y los indicadores actualizados.
+
+Puedes usar los botones **“Probar como otro rol”** dentro de *Operación en Vivo* para cambiar de perfil sin cerrar sesión. El coordinador dispone de **Reiniciar demo** para regenerar los datos semilla.
 
 ---
 
@@ -157,6 +288,8 @@ data/ubicaciones_ejemplo.csv
 # - Zonas: PICKING_A, PICKING_B, PICKING_C, REABAST, DEVOLUCIONES
 # - Slotting ABC: A en zona A (cercana), C en zona C (lejos)
 ```
+
+> **Datos del frontend:** además de los CSV, la demo React genera datos semilla en `localStorage`: 24 pedidos distribuidos por etapa, olas, tareas de picking y packing, manifiestos y una bitácora de eventos entre roles. Se regeneran con **Reiniciar demo** (coordinador) o limpiando el almacenamiento del navegador.
 
 ---
 
@@ -376,6 +509,8 @@ cd frontend && npm run build
 ---
 
 ## 🎯 Próximos Pasos (Roadmap Técnico)
+
+> **Estado actual:** demo frontend funcional con login por rol, dashboard, **Operación en Vivo**, pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, **gestión de usuarios/RBAC**, analytics, **modo oscuro** y datos persistidos en el navegador. Pendiente para un producto real: backend FastAPI/PostgreSQL, autenticación Keycloak, multi-tenancy, integraciones con marketplaces/transportadoras y despliegue productivo.
 
 | Sprint | Entregable | Responsable |
 |--------|------------|-------------|

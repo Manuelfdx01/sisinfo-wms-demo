@@ -3,71 +3,24 @@
 // Alineado con Sección 14 (KPIs) y Sección 11 (Cuellos de Botella/TOC)
 // ============================================================================
 
-import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useMemo, useState } from 'react';
 import {
   Package, Truck, RotateCcw, Users, AlertTriangle, TrendingUp, TrendingDown,
-  Clock, Target, DollarSign, Warehouse, ShoppingCart, RefreshCw, Download,
-  BarChart3, Zap, Flag, CheckCircle, XCircle, AlertCircle, Info, Activity, ArrowRight
+  Clock, Target, RefreshCw, Download,
+  BarChart3, Zap, Flag, CheckCircle, AlertCircle, Info, Activity, ArrowRight
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Link } from 'react-router-dom';
 import {
-  LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis,
-  CartesianGrid, Tooltip, ResponsiveContainer, Legend, PieChart, Pie, Cell
+  AreaChart, Area, XAxis, YAxis,
+  CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from 'recharts';
-import { analyticsService } from '../services/api';
+import { toast } from 'react-hot-toast';
 import { useWmsData } from '../context/WmsDataContext';
-import type { KPISnapshot, AnalisisCuelloBotella, Alerta, Pedido, UtilizacionRecurso, DashboardMetricas } from '../types';
+import { construirDashboard, construirHistorico, construirReporteEjecutivo } from '../utils/wmsAnalytics';
+import { buildDataExport, downloadBlob, errorMessage } from '../utils/dataExchange';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-
-const COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
-
-// ─── MOCK DATA (siempre disponible) ──────────────────────────────────────
-const MOCK_DASHBOARD_DATA = {
-  kpis_actuales: {
-    ciclo_promedio_horas: 1.31,
-    pedido_perfecto_pct: 98.5,
-    productividad_picking: 16.7,
-    personal_normal: 29,
-    personal_pico: 50,
-    capacidad_pedidos_dia: 1444,
-    eficiencia_flujo_pct: 9.6,
-    wip_promedio: 196,
-    reingreso_devoluciones_dias: 1.0,
-    quiebres_picking_pct: 1.5,
-    utilizacion_restriccion_pct: 83.1,
-    disponibilidad_wms_pct: 99.95,
-  },
-  kpis_historicos_7d: [
-    { fecha: '2026-12-05', ciclo_promedio_horas: 1.35, pedido_perfecto_pct: 98.2, productividad_picking: 16.5, capacidad_pedidos_dia: 1420 },
-    { fecha: '2026-12-06', ciclo_promedio_horas: 1.28, pedido_perfecto_pct: 98.6, productividad_picking: 16.9, capacidad_pedidos_dia: 1450 },
-    { fecha: '2026-12-07', ciclo_promedio_horas: 1.31, pedido_perfecto_pct: 98.5, productividad_picking: 16.7, capacidad_pedidos_dia: 1444 },
-    { fecha: '2026-12-08', ciclo_promedio_horas: 1.29, pedido_perfecto_pct: 98.7, productividad_picking: 16.8, capacidad_pedidos_dia: 1448 },
-    { fecha: '2026-12-09', ciclo_promedio_horas: 1.32, pedido_perfecto_pct: 98.4, productividad_picking: 16.6, capacidad_pedidos_dia: 1440 },
-    { fecha: '2026-12-10', ciclo_promedio_horas: 1.30, pedido_perfecto_pct: 98.6, productividad_picking: 16.8, capacidad_pedidos_dia: 1446 },
-    { fecha: '2026-12-11', ciclo_promedio_horas: 1.31, pedido_perfecto_pct: 98.5, productividad_picking: 16.7, capacidad_pedidos_dia: 1444 },
-  ],
-  cuellos_botella: [
-    { recurso: 'Packing Integrado', capacidad_actual: 1444, demanda_actual: 1200, utilizacion_pct: 83.1, es_restriccion: true, tendencia: 'ESTABLE', proyeccion_7dias: 1350 },
-    { recurso: 'Picking Lotes ABC', capacidad_actual: 1517, demanda_actual: 1200, utilizacion_pct: 79.1, es_restriccion: false, tendencia: 'ESTABLE', proyeccion_7dias: 1400 },
-    { recurso: 'Despacho', capacidad_actual: 2100, demanda_actual: 1200, utilizacion_pct: 57.1, es_restriccion: false, tendencia: 'ESTABLE', proyeccion_7dias: 1800 },
-  ],
-  alertas_activas: [
-    { id: '1', tipo: 'warning', mensaje: 'Utilización Packing > 80% - Monitorear', recurso: 'Packing', timestamp: new Date().toISOString(), leida: false },
-    { id: '2', tipo: 'info', mensaje: 'Nueva ola OLA-2026-001234 creada', recurso: 'Olas', timestamp: new Date(Date.now() - 300000).toISOString(), leida: true },
-  ],
-  pedidos_riesgo_sla: [
-    { id_pedido: 'ML-2026-001234', canal_pedido_id: 'ML-2026-001234', id_canal: 'mercado_libre', fecha_promesa: new Date(Date.now() + 2*3600000).toISOString(), total_unidades: 3, valor_total: 450000 },
-    { id_pedido: 'SHOP-2026-005678', canal_pedido_id: 'SHOP-2026-005678', id_canal: 'tienda_propia', fecha_promesa: new Date(Date.now() + 1*3600000).toISOString(), total_unidades: 1, valor_total: 120000 },
-  ],
-  utilizacion_recursos: [
-    { recurso_id: 'picker1', recurso_tipo: 'PICKER', nombre: 'Juan Picker', utilizacion_pct: 78, estado: 'OCUPADO', tareas_pendientes: 12 },
-    { recurso_id: 'packer1', recurso_tipo: 'PACKER', nombre: 'Pedro Packer', utilizacion_pct: 85, estado: 'OCUPADO', tareas_pendientes: 8 },
-    { recurso_id: 'packer2', recurso_tipo: 'PACKER', nombre: 'Laura Packer', utilizacion_pct: 82, estado: 'OCUPADO', tareas_pendientes: 6 },
-  ],
-} as const;
 
 // ─── COMPONENTE QuickAction (interno) ────────────────────────────────────
 function QuickAction({ icon: Icon, label, description, href, color }: {
@@ -97,41 +50,43 @@ function QuickAction({ icon: Icon, label, description, href, color }: {
 
 export function Dashboard() {
   const [timeRange, setTimeRange] = useState<'24h' | '7d' | '30d'>('7d');
-  const { pedidos: pedidosFlujo } = useWmsData();
+  const [exportando, setExportando] = useState(false);
+  const [todasAlertas, setTodasAlertas] = useState(false);
+  const wms = useWmsData();
+
+  const dashboard = useMemo(() => construirDashboard(wms), [wms]);
+  const dias = timeRange === '24h' ? 1 : timeRange === '7d' ? 7 : 30;
+  const historico = useMemo(
+    () => construirHistorico(dashboard.kpis_actuales, dias),
+    [dashboard.kpis_actuales, dias],
+  );
 
   const flujo = {
-    pendientes: pedidosFlujo.filter(p => p.estado === 'NUEVO' || p.estado === 'VALIDADO').length,
-    picking: pedidosFlujo.filter(p => p.estado === 'PICKING' || p.estado === 'EN_OLA').length,
-    packing: pedidosFlujo.filter(p => p.estado === 'PACKING').length,
-    listos: pedidosFlujo.filter(p => p.estado === 'LISTO_DESPACHO').length,
+    pendientes: wms.pedidos.filter(p => p.estado === 'NUEVO' || p.estado === 'VALIDADO').length,
+    picking: wms.pedidos.filter(p => p.estado === 'PICKING' || p.estado === 'EN_OLA').length,
+    packing: wms.pedidos.filter(p => p.estado === 'PACKING').length,
+    listos: wms.pedidos.filter(p => p.estado === 'LISTO_DESPACHO').length,
   };
 
-  // Mock tipado: garantiza datos incluso si el backend no responde
-  const mockData = MOCK_DASHBOARD_DATA as unknown as DashboardMetricas;
-
-  // Query con initialData para que SIEMPRE haya datos (mock) y nunca pantalla blanca
-  const { data, isLoading, isError, refetch } = useQuery<DashboardMetricas>({
-    queryKey: ['dashboard', timeRange],
-    queryFn: async () => {
-      try {
-        return await analyticsService.getDashboard();
-      } catch {
-        return mockData;
-      }
-    },
-    initialData: mockData,
-    refetchInterval: 30000,
-    staleTime: 10000,
-    retry: 1,
-  });
-
   // ─── DESTRUCTURING DE DATOS ────────────────────────────────────────────
-  const kpis = data!.kpis_actuales;
-  const historico = data!.kpis_historicos_7d;
-  const cuellos = data!.cuellos_botella;
-  const alertas = data!.alertas_activas;
-  const pedidosRiesgo = data!.pedidos_riesgo_sla;
-  const recursos = data!.utilizacion_recursos;
+  const kpis = dashboard.kpis_actuales;
+  const cuellos = dashboard.cuellos_botella;
+  const alertas = dashboard.alertas_activas;
+  const pedidosRiesgo = dashboard.pedidos_riesgo_sla;
+  const recursos = dashboard.utilizacion_recursos;
+
+  const exportarReporte = async () => {
+    setExportando(true);
+    try {
+      const { blob, extension } = await buildDataExport('XLSX', construirReporteEjecutivo(wms));
+      downloadBlob(blob, `reporte_ejecutivo_wms_${new Date().toISOString().slice(0, 10)}.${extension}`);
+      toast.success('Reporte ejecutivo generado con los datos actuales.');
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setExportando(false);
+    }
+  };
 
   // ─── KPIs PRINCIPALES ──────────────────────────────────────────────────
   const mainKPIs = [
@@ -192,46 +147,14 @@ export function Dashboard() {
   ];
 
   const getAlertIcon = (tipo: string) => {
-    switch (tipo) {
-      case 'danger': return <AlertCircle className="w-5 h-5 text-danger-500" />;
-      case 'warning': return <AlertTriangle className="w-5 h-5 text-warning-500" />;
-      case 'info': return <Info className="w-5 h-5 text-primary-500" />;
+    switch (tipo.toUpperCase()) {
+      case 'DANGER':
+      case 'CRITICAL': return <AlertCircle className="w-5 h-5 text-danger-500" />;
+      case 'WARNING': return <AlertTriangle className="w-5 h-5 text-warning-500" />;
+      case 'INFO': return <Info className="w-5 h-5 text-primary-500" />;
       default: return <Info className="w-5 h-5 text-gray-500" />;
     }
   };
-
-  // ─── RENDER ────────────────────────────────────────────────────────────
-  if (isLoading && !isError) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="card p-6">
-              <div className="skeleton h-8 w-3/4 mb-2" />
-              <div className="skeleton h-12 w-1/2" />
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="card p-6"><div className="skeleton h-64 w-full" /></div>
-          <div className="card p-6"><div className="skeleton h-64 w-full" /></div>
-        </div>
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div className="card p-8 text-center">
-        <AlertCircle className="w-12 h-12 mx-auto text-danger-500 mb-4" />
-        <h3 className="text-lg font-medium text-gray-900 mb-2">Error al cargar el dashboard</h3>
-        <p className="text-gray-500 mb-4">Mostrando datos de demostración</p>
-        <button onClick={() => refetch()} className="btn btn-primary">
-          <RefreshCw className="w-4 h-4 mr-2" /> Reintentar
-        </button>
-      </div>
-    );
-  }
 
   // ─── RENDER PRINCIPAL ──────────────────────────────────────────────────
   return (
@@ -253,11 +176,11 @@ export function Dashboard() {
             <option value="7d">Últimos 7 días</option>
             <option value="30d">Últimos 30 días</option>
           </select>
-          <button onClick={() => refetch()} className="btn btn-secondary btn-sm">
+          <button onClick={() => void wms.sincronizarAhora()} className="btn btn-secondary btn-sm">
             <RefreshCw className="w-4 h-4" /> Actualizar
           </button>
-          <button className="btn btn-primary btn-sm">
-            <Download className="w-4 h-4" /> Exportar Reporte
+          <button onClick={() => void exportarReporte()} disabled={exportando} className="btn btn-primary btn-sm">
+            <Download className="w-4 h-4" /> {exportando ? 'Generando...' : 'Exportar Reporte'}
           </button>
         </div>
       </div>
@@ -411,7 +334,7 @@ export function Dashboard() {
             <div className="card-body p-0 max-h-64 overflow-y-auto">
               {alertas.length > 0 ? (
                 <ul className="divide-y divide-gray-200">
-                  {alertas.slice(0, 5).map(alerta => (
+                  {(todasAlertas ? alertas : alertas.slice(0, 5)).map(alerta => (
                     <li key={alerta.id} className={clsx('px-4 py-3 hover:bg-gray-50', !alerta.leida && 'bg-primary-50/50')}>
                       <div className="flex items-start gap-3">
                         {getAlertIcon(alerta.tipo)}
@@ -431,8 +354,11 @@ export function Dashboard() {
               )}
               {alertas.length > 5 && (
                 <div className="px-4 py-3 border-t border-gray-200">
-                  <button className="w-full text-sm text-primary-600 hover:text-primary-700 font-medium">
-                    Ver todas las {alertas.length} alertas
+                  <button
+                    onClick={() => setTodasAlertas(prev => !prev)}
+                    className="w-full text-sm text-primary-600 hover:text-primary-700 font-medium"
+                  >
+                    {todasAlertas ? 'Mostrar menos' : `Ver todas las ${alertas.length} alertas`}
                   </button>
                 </div>
               )}

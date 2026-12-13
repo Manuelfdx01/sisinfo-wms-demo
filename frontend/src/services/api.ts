@@ -417,6 +417,9 @@ export const devolucionesService = {
 };
 
 // Analytics / KPIs / Process Mining
+// Nota: la API académica desplegada no expone /analytics/*. La interfaz calcula
+// estos datos con el estado compartido (frontend/src/utils/wmsAnalytics.ts).
+// Este cliente se conserva como contrato para una evolución con backend analítico.
 export const analyticsService = {
   getDashboard: () => http.get<DashboardMetricas>('/analytics/dashboard'),
 
@@ -441,6 +444,9 @@ export const analyticsService = {
 };
 
 // Import/Export
+// Nota: en esta versión la exportación e importación se ejecutan en el navegador
+// (frontend/src/utils/dataExchange.ts) y se persisten vía /demo/actions.
+// Este cliente se conserva como contrato para un servicio dedicado futuro.
 export const importExportService = {
   export: (config: ExportConfig) =>
     http.post<Blob>('/import-export/export', config, { responseType: 'blob' }),

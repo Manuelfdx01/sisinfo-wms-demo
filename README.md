@@ -1,557 +1,739 @@
-# SISINFO - WMS E-commerce Fulfillment Demo
+# SISINFO — WMS E-commerce Fulfillment
 
-**Proyecto de Sistemas de Información - Universidad Nacional de Colombia 2026**
+**Proyecto de Sistemas de Información — Universidad Nacional de Colombia — 2026**
 
-> Demo funcional del rediseño de procesos Order-to-Ship y Devoluciones para centros de fulfillment e-commerce, basado en Teoría de Restricciones (TOC) y arquitectura SOA.
+Demo académica funcional del rediseño de los procesos **Order-to-Ship** y **devoluciones** de un centro de fulfillment e-commerce, construida con Teoría de Restricciones (TOC), trabajo cooperativo entre roles y una arquitectura desplegada en Vercel + FastAPI + PostgreSQL (Neon).
 
----
-
-## 🧭 Qué tipo de producto es
-
-Este proyecto es un **WMS (Warehouse Management System) para fulfillment de e-commerce**: el software que opera el almacén cuando un pedido ya fue vendido en un canal (Mercado Libre, Amazon, Shopify, tienda propia) y debe prepararse, empacarse, despacharse y, si aplica, gestionarse su devolución.
-
-| Aspecto | Definición |
-|---------|------------|
-| **Categoría** | WMS / plataforma de fulfillment |
-| **Vertical** | E-commerce y operadores logísticos (3PL) |
-| **Alcance funcional** | Pedidos multicanal → olas → picking → packing → despacho → devoluciones, con analítica y process mining |
-| **Modelo de negocio** | SaaS B2B por suscripción (pedidos/mes, almacenes, usuarios, integraciones) o licencia on-premise para retailers/3PL grandes |
-| **Estado del repositorio** | **MVP / demo funcional académica**, no un SaaS en producción |
-
-**Qué no es:** una tienda online, un ERP, un TMS de transporte ni solo un dashboard. Es la capa de operación del almacén y fulfillment entre los canales de venta y las transportadoras.
-
-> **Importante:** por defecto la demo funciona con login y datos simulados en el navegador (`localStorage`). El repositorio también incluye una **API FastAPI opcional con JWT, RBAC y persistencia PostgreSQL compartida** para el despliegue full-stack académico. Sigue siendo un MVP: no incluye multi-tenancy, Keycloak, Kafka ni la arquitectura productiva multi-AZ.
+> **Esta es la documentación de la versión realmente desplegada.** Distingue con claridad lo que funciona hoy, lo que es simulado para la demo y lo que queda como evolución productiva.
 
 ---
 
-## 🎯 Qué muestra este demo
+## 1. Estado de la versión
 
-| Componente | Qué valida del documento |
-|------------|--------------------------|
-| **Dashboard KPIs** | Cuadrilátero AS-IS vs TO-BE (Tiempo, Costo, Calidad, Flexibilidad) |
-| **Simulador TOC** | Evolución de la restricción: Picking → Etiquetado → Packing (5 pasos) |
-| **Calculadora ROI** | VPN $48.9k, TIR 32%, Payback 18 meses |
-| **Simulador Order-to-Ship** | Compara modo AS-IS (orden x orden) vs TO-BE (olas + lotes) en vivo |
-| **Modelo ER + SQL** | Esquema físico normalizado listo para PostgreSQL/SQLite |
-| **Eventos proceso** | Tabla `evento_proceso` para Process Mining / Fase 0 medición real |
-| **Frontend React** | Módulos por rol con datos y acciones simuladas: Dashboard, Operación, Pedidos, Olás, Picking, Packing, Inventario, Despacho, Devoluciones, Analytics, Maestros, Usuarios, Configuración e Import/Export |
-| **Operación en Vivo** | Flujo compartido entre roles: coordinador crea ola → picker prepara → packer empaca → coordinador despacha, con bitácora y trazabilidad |
-| **API full-stack opcional** | FastAPI + JWT + RBAC del lado del servidor + PostgreSQL/JSONB, sincronización entre navegadores y control de revisiones |
-| **Datos demo completos** | 24 pedidos, olas, tareas de picking/packing, manifiestos, 8 SKUs, 8 registros de inventario, 5 devoluciones, canales, transportadoras, 12 usuarios y eventos, persistentes en el navegador |
-| **Gestión de usuarios** | Alta, edición, baja e inicio de sesión con usuarios creados; RBAC por rol y zona, con protección del último administrador |
-| **Modo oscuro** | Tema claro/oscuro persistente en toda la aplicación |
-| **Diseño responsive** | Menú drawer en móvil, sidebar colapsable en escritorio, tablas con scroll táctil, modales adaptables y tarjetas RF para picking/packing |
-| **Import/Export** | CSV, XLSX, JSON, SQL con validación reglas calidad (Sección 9.4); la importación de pedidos también funciona 100% en el navegador |
+| Aspecto | Estado |
+|---|---|
+| Aplicación web responsive | ✅ Desplegada en Vercel |
+| API compartida (FastAPI) | ✅ Desplegada en Vercel |
+| Base de datos PostgreSQL | ✅ Neon (`auth_users`, `wms_shared_state`) |
+| Sincronización entre roles y dispositivos | ✅ Polling cada 5 s con control de revisión |
+| RBAC (permisos por rol) | ✅ Validado en el servidor |
+| Modo local sin backend | ✅ Fallback con `localStorage` |
+| Analítica y reportes | ✅ Calculados con el estado compartido y exportables |
+| Import/Export | ✅ CSV, XLSX, JSON y SQL en el navegador |
+| Keycloak / Kafka / multi-AZ / RLS | ⛔ No implementado en esta versión (evolución) |
+
+### Dos modos de ejecución
+
+| Modo | Cuándo se activa | Persistencia |
+|---|---|---|
+| **Modo local** | Sin `VITE_API_URL` | `localStorage` del navegador |
+| **Modo API** | Con `VITE_API_URL` | PostgreSQL en Neon, compartido entre usuarios |
+
+El modo local permite presentar la demo sin infraestructura. El modo API es el usado en el despliegue y es el que permite que coordinación, picking y packing trabajen al mismo tiempo desde dispositivos distintos.
 
 ---
 
-## 🚀 Inicio rápido
+## 2. Qué es y qué no es este WMS
 
-### Backend (Python/Streamlit - Dashboard original)
-```bash
-cd sisinfo-wms-demo
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-python scripts/init_db.py
-streamlit run app/app.py
+Un **WMS (Warehouse Management System)** es el software que opera el almacén cuando un pedido ya fue vendido en un canal (Mercado Libre, Amazon, Shopify o tienda propia) y debe prepararse, empacarse, despacharse y, si aplica, gestionar su devolución.
+
+### Sí incluye
+
+- Pedidos multicanal con estado, SLA y prioridad.
+- Olas de liberación y asignación de pedidos.
+- Tareas de picking por SKU, ubicación y picker.
+- Tareas de packing por estación y packer.
+- Inventario por SKU, ubicación y lote.
+- Manifiestos de despacho por transportadora.
+- Devoluciones (RMA) con triaje y reingreso.
+- Maestros de SKUs, canales y transportadoras.
+- Usuarios y roles con permisos diferenciados.
+- Dashboard ejecutivo, KPIs, TOC, cuellos de botella y process mining.
+- Exportación e importación de datos.
+- Bitácora de eventos de toda la operación.
+
+### No incluye (evolución productiva)
+
+- Integraciones reales con marketplaces ni APIs de transportadoras.
+- Lectura de código de barras con hardware RF dedicado.
+- Autenticación corporativa con Keycloak/OIDC.
+- Mensajería Kafka, sagas distribuidas o multi-AZ.
+- Row Level Security en PostgreSQL.
+- Facturación, multi-tenant o SLA contractual.
+- Envío de reportes por correo o programación automática.
+
+---
+
+## 3. Arquitectura de la versión desplegada
+
+```text
+┌─────────────────────────────────────────────┐
+│  Navegador (móvil, tablet o escritorio)     │
+│  React 18 + TypeScript + Vite + Tailwind    │
+│  - RBAC en la interfaz                      │
+│  - Polling cada 5 s                         │
+│  - Actualización optimista                  │
+└──────────────────┬──────────────────────────┘
+                   │ HTTPS + JWT
+                   ▼
+┌─────────────────────────────────────────────┐
+│  API FastAPI en Vercel                      │
+│  - Login / refresh / me / logout            │
+│  - Estado compartido y acciones             │
+│  - RBAC por acción en el servidor           │
+│  - Control de revisión (concurrencia)       │
+└──────────────────┬──────────────────────────┘
+                   │ DATABASE_URL (pooled)
+                   ▼
+┌─────────────────────────────────────────────┐
+│  PostgreSQL administrado en Neon            │
+│  - auth_users                               │
+│  - wms_shared_state (JSONB versionado)      │
+└─────────────────────────────────────────────┘
 ```
-Se abre en `http://localhost:8501`
 
-### Frontend (React/TypeScript - Aplicación completa)
+### Componentes del repositorio
+
+| Ruta | Contenido |
+|---|---|
+| `frontend/` | Aplicación React + TypeScript + Vite |
+| `backend/` | API FastAPI, seguridad y acceso a datos |
+| `backend/app/main.py` | Endpoints, RBAC por acción y control de revisión |
+| `backend/app/database.py` | Modelos SQLAlchemy (`auth_users`, `wms_shared_state`) |
+| `backend/app/security.py` | JWT, PBKDF2 y permisos por rol |
+| `models/sql/schema.sql` | Esquema normalizado completo (evolución, no usado por la demo) |
+| `docs/` | Documentación de análisis y despliegue |
+| `data/`, `presentation/` | Material de soporte del proyecto |
+
+### Endpoints de la API
+
+| Método | Ruta | Función |
+|---|---|---|
+| `GET` | `/` | Información básica de la API |
+| `GET` | `/api/v1/health` | Salud y tipo de base de datos |
+| `POST` | `/api/v1/auth/login` | Inicio de sesión con JWT |
+| `POST` | `/api/v1/auth/refresh` | Renovación de token |
+| `GET` | `/api/v1/auth/me` | Usuario autenticado |
+| `POST` | `/api/v1/auth/logout` | Cierre de sesión |
+| `GET` | `/api/v1/demo/state` | Estado operativo compartido |
+| `POST` | `/api/v1/demo/bootstrap` | Carga inicial de la semilla (solo admin) |
+| `POST` | `/api/v1/demo/actions` | Acciones de negocio con RBAC y revisión |
+
+### Modelo de persistencia
+
+La demo usa dos tablas operativas:
+
+- **`auth_users`**: usuarios, rol, hash PBKDF2, estado activo y último acceso.
+- **`wms_shared_state`**: una fila con el estado completo de la operación en JSONB y un número de **revisión**.
+
+El esquema normalizado completo (`models/sql/schema.sql`) se conserva como diseño de evolución, pero **la versión desplegada no lo ejecuta**. La API crea automáticamente sus dos tablas operativas.
+
+### Seguridad implementada
+
+- Contraseñas con **PBKDF2 + salt**; nunca se devuelven al cliente.
+- **JWT** de acceso y refresco con expiración.
+- Permisos **RBAC validados en el servidor** para cada acción, no solo en la interfaz.
+- CORS restringido al dominio del frontend.
+- Control de revisión para detectar ediciones concurrentes.
+- Verificación de invariantes: no eliminar el último administrador activo, no eliminar el usuario conectado, no duplicar emails.
+
+---
+
+## 4. Cómo funciona el WMS
+
+### 4.1 Flujo Order-to-Ship
+
+| Paso | Módulo | Quién actúa | Qué ocurre | Estado resultante |
+|---|---|---|---|---|
+| 1 | Pedidos | Coordinación / sistema | Llega o se registra un pedido multicanal | `NUEVO` / `VALIDADO` |
+| 2 | Operación en Vivo / Olas | Coordinador de Olas | Selecciona pedidos pendientes y crea una ola | `EN_OLA` |
+| 3 | Picking | Picker | Toma una tarea, la inicia y la completa | `PICKING` → `PACKING` |
+| 4 | Packing | Packer | Verifica, empaca y marca la tarea como completada | `LISTO_DESPACHO` |
+| 5 | Despacho | Coordinador Outbound / Olas | Genera el manifiesto con la transportadora | `DESPACHADO` |
+| 6 | Analítica | Analista / gerencia | Consulta KPIs, cuellos de botella y trazabilidad | Solo lectura |
+| 7 | Devoluciones | Coordinador de Devoluciones | Recibe, inspecciona, tria y reingresa o descarta | `REINGRESADO`, `MERMA`, etc. |
+
+Cada acción genera un **evento de bitácora** con usuario, rol, fecha, acción y detalle. Esa bitácora alimenta el módulo de process mining y el historial visible en el Centro de Operaciones.
+
+### 4.2 Flujo de devoluciones
+
+1. Se registra la devolución con pedido, cliente, SKU, cantidad y motivo.
+2. Queda en estado `RECIBIDO`.
+3. El coordinador inicia el triaje (`EN_INSPECCION`).
+4. Decide el destino:
+   - **Reingresar** al inventario disponible.
+   - **Reproceso**, **merma** o **donación**.
+5. Si se reingresa, el stock aumenta y se registra un movimiento de tipo `REINGRESO`.
+6. La decisión queda auditada en la bitácora.
+
+### 4.3 Estados principales
+
+```text
+Pedido:      NUEVO → VALIDADO → EN_OLA → PICKING → PACKING
+             → LISTO_DESPACHO → DESPACHADO → ENTREGADO
+             (alternos: CANCELADO, EXCEPCION, DEVUELTO)
+
+Picking:     PENDIENTE → ASIGNADA → EN_PROGRESO → COMPLETADA
+Packing:     PENDIENTE → EN_PROGRESO → COMPLETADA
+Ola:         ABIERTA → EN_PROCESO → COMPLETADA
+Devolución:  RECIBIDO → EN_INSPECCION → REINGRESADO | REPROCESO | MERMA | DONACION
+```
+
+---
+
+## 5. Roles y funciones
+
+El sistema define **10 roles**. El menú y los botones se adaptan al rol, pero el permiso real se valida en la API.
+
+| Rol | Función principal | Puede hacer | No puede hacer |
+|---|---|---|---|
+| **ADMIN_WMS** | Administración funcional del WMS | Todo: usuarios, pedidos, olas, picking, packing, despacho, devoluciones, maestros, configuración, analítica e import/export | — |
+| **ADMIN_SISTEMA** | Administración técnica | Todo, incluida configuración y usuarios | — |
+| **COORDINADOR_OLAS** | Planificar y liberar trabajo | Crear olas, crear y cancelar pedidos, gestionar manifiestos, consultar picking y packing | Ejecutar picking/packing, gestionar usuarios o inventario |
+| **COORDINADOR_INBOUND** | Recepción y abastecimiento | Gestionar inventario, canales y reglas de calidad; consultar SKUs | Crear olas, empacar o despachar |
+| **COORDINADOR_ALMACENAMIENTO** | Slotting y stock | Gestionar inventario, ubicaciones, SKUs y canales | Ejecutar picking/packing o crear olas |
+| **COORDINADOR_OUTBOUND** | Despacho | Gestionar manifiestos y transportadoras; consultar pedidos y packing | Crear olas, ejecutar picking/packing |
+| **COORDINADOR_DEVOLUCIONES** | Logística inversa | Registrar, triar y reingresar devoluciones; consultar inventario | Crear olas o despachar |
+| **ANALISTA_DATOS** | Analítica y datos | Consultar KPIs, process mining, pedidos e inventario; exportar datos y descargar plantillas | Importar datos, modificar pedidos, usuarios, olas o inventario operativo |
+| **PICKER** | Preparación | Ver sus tareas, iniciar y completar picking, registrar excepciones | Crear olas, empacar, despachar o modificar maestros |
+| **PACKER** | Empaque | Ver la cola, completar tareas de packing y generar etiquetas | Crear olas, hacer picking o gestionar usuarios |
+
+> **Importante:** ocultar un botón no es la seguridad. La API rechaza la acción si el rol no tiene el permiso correspondiente, incluso si alguien intenta llamar el endpoint directamente.
+
+---
+
+## 6. Trabajo cooperativo entre roles
+
+### 6.1 Cómo se comparte el estado
+
+1. El primer administrador inicia sesión y carga la semilla en PostgreSQL.
+2. Cada cliente consulta el estado compartido cada **5 segundos**.
+3. Cuando un usuario ejecuta una acción:
+   - Su interfaz se actualiza de inmediato (**actualización optimista**).
+   - La acción se envía a la API con la **revisión base**.
+   - El servidor valida permisos y revisión, aplica el cambio y devuelve una nueva revisión.
+4. Los demás clientes reciben el cambio en la siguiente consulta.
+5. Si dos usuarios editan a la vez, la revisión desactualizada genera un **conflicto**: se avisa y se vuelve a sincronizar para evitar sobrescribir trabajo ajeno.
+
+### 6.2 Indicador de conexión
+
+En el header se muestra el estado:
+
+| Indicador | Significado |
+|---|---|
+| **En vivo** | API conectada y estado sincronizado |
+| **Conectando** | Primera carga o reconexión |
+| **Sin conexión** | No se pudo hablar con la API |
+| **Modo local** | No hay `VITE_API_URL`; se usa `localStorage` |
+
+El botón de sincronización fuerza una consulta inmediata.
+
+### 6.3 Guion de prueba cooperativa (dos navegadores)
+
+1. Abre una ventana de incógnito e ingresa como **administrador**:
+   ```text
+   admin.wms@empresa.com / demo123
+   ```
+   Esto inicializa los datos compartidos si la base está vacía.
+2. Abre otra ventana e ingresa como **coordinador**:
+   ```text
+   coord.operaciones@empresa.com / demo123
+   ```
+3. Crea una ola con pedidos pendientes.
+4. En una tercera ventana entra como **picker**:
+   ```text
+   picker1@empresa.com / demo123
+   ```
+5. Inicia y completa una tarea. El pedido pasa a packing.
+6. Entra como **packer**:
+   ```text
+   packer1@empresa.com / demo123
+   ```
+7. Completa el empaque. El pedido queda listo para despacho.
+8. Vuelve al coordinador y genera el manifiesto.
+9. Observa cómo cada acción aparece en la bitácora y cómo los KPIs cambian.
+
+### 6.4 Qué se conserva
+
+- En modo API: todo el estado operativo y los usuarios en PostgreSQL.
+- En modo local: el estado en `localStorage`; se borra con **Configuración → Reiniciar demo** o al limpiar el navegador.
+- El token y el usuario se guardan en `localStorage`; el logout elimina solo las claves de autenticación.
+
+---
+
+## 7. Cómo el WMS logra las estrategias del proyecto
+
+| Estrategia | Mecanismo en el WMS | Evidencia en la demo |
+|---|---|---|
+| **TOC — identificar la restricción** | Dashboard y analítica muestran utilización por recurso y cuellos de botella | Vista **Cuellos de Botella** y tarjetas TOC |
+| **TOC — explotar la restricción** | Olas priorizadas por SLA y prioridad; picking por lotes | Creación de olas desde pedidos pendientes |
+| **TOC — subordinar** | Packing solo recibe pedidos ya pickeados; el flujo no se adelanta | Estados `PICKING → PACKING` |
+| **TOC — elevar** | Capacidad de packing y picking visible; simulación de mejora | Comparativa AS-IS vs TO-BE y pasos TOC |
+| **Drum-Buffer-Rope** | Liberación de trabajo en olas y cola visible antes de la restricción | Centro de Operaciones y cola de packing |
+| **Rediseño Order-to-Ship** | Flujo único pedido → ola → picking → packing → manifiesto | Trazabilidad completa por pedido |
+| **Picking por lotes y slotting ABC** | SKUs clasificados A/B/C y ubicaciones por zona | Maestros e inventario |
+| **Packing integrado** | Cola por estación y cierre de empaque en un solo paso | Vista Packing |
+| **Logística inversa** | RMA con triaje, reingreso y merma | Vista Devoluciones |
+| **Gobernanza de datos** | RBAC, bitácora, validación de importaciones y exportación | Usuarios, Configuración, Import/Export |
+| **Process mining** | Eventos de proceso con usuario, rol y pedido | Vista Process Mining |
+| **Mejora continua** | KPIs del cuadrilátero: tiempo, costo, calidad y flexibilidad | Dashboard y Analítica |
+
+### 7.1 Metas cuantitativas de referencia
+
+Estas cifras provienen del análisis del proyecto y se usan como **metas de referencia**, no como mediciones de producción:
+
+| Dimensión | Métrica | AS-IS | TO-BE |
+|---|---|---|---|
+| Tiempo | Ciclo en centro de distribución | 3.85 h | 1.31 h |
+| Tiempo | WIP promedio | 577 | 196 |
+| Costo | Personal normal | 38 | 29 |
+| Calidad | Pedido perfecto | 94.1 % | 98.5 % |
+| Flexibilidad | Capacidad diaria | 1,260 | 1,444 |
+| Flexibilidad | Utilización de la restricción | 95.2 % | 80–90 % |
+
+La demo calcula sus indicadores con el estado real de pedidos, picking, packing e inventario. Cuando un dato no puede medirse con la semilla, usa el valor de referencia y lo mantiene estable entre recargas.
+
+---
+
+## 8. Analítica, reportes e Import/Export en esta versión
+
+### 8.1 Dashboard ejecutivo
+
+- KPIs de ciclo, pedido perfecto, productividad, capacidad, eficiencia y disponibilidad.
+- Flujo operativo en vivo: pendientes, en ola, picking, packing, listos y despachados.
+- Cuellos de botella con recurso restrictivo y utilización.
+- Alertas por SLA, stock bajo y carga de packing.
+- Utilización de pickers y packers.
+- Pedidos en riesgo de SLA.
+- Acciones rápidas a los módulos operativos.
+- **Exportar Reporte** genera un XLSX real con resumen, histórico, cuellos, pedidos, picking, packing, inventario y devoluciones.
+
+### 8.2 Analítica avanzada
+
+| Vista | Contenido |
+|---|---|
+| **KPIs Ejecutivos** | Cuadrilátero del Diablo, histórico y comparativa AS-IS/TO-BE |
+| **Simulación TOC** | Cinco pasos, Drum-Buffer-Rope y priorización margen/minuto |
+| **Cuellos de Botella** | Utilización de recursos y capacidad vs demanda |
+| **Process Mining** | Eventos, casos, variantes y tiempos por actividad |
+| **Reportes** | Generación de reportes XLSX, CSV o JSON |
+
+Todas las vistas se calculan con el estado compartido. **No dependen de endpoints analíticos inexistentes**, por lo que no hay errores 404 ni pantallas de “cargando” infinitas.
+
+### 8.3 Import/Export
+
+| Operación | Formatos | Alcance |
+|---|---|---|
+| **Exportar** | CSV, XLSX, JSON, SQL | Pedidos, SKUs, ubicaciones, inventario, olas, picking, packing, manifiestos, devoluciones, usuarios, canales, transportadoras, eventos y movimientos |
+| **Importar** | CSV, XLSX, JSON | Pedidos, SKUs, inventario y devoluciones |
+| **Plantillas** | CSV, XLSX, JSON | Una fila de ejemplo por tabla |
+| **Historial** | — | Registro local de operaciones con usuario, fecha, formato y resultado |
+
+Modos de importación:
+
+- **Insertar nuevos:** omite claves existentes.
+- **Insertar/Actualizar (UPSERT):** actualiza si existe e inserta si no.
+- **Reemplazar tabla:** solo administradores; sustituye todos los registros de esa tabla.
+
+Las importaciones validan campos obligatorios, tipos y cantidades antes de escribir. La bitácora registra la operación.
+
+La importación está disponible para los roles con permiso de gestión sobre la tabla (administradores y el coordinador correspondiente). El analista de datos puede exportar y descargar plantillas, pero la interfaz le bloquea la escritura masiva y la API rechaza la acción.
+
+> **Limitación honesta:** el envío por correo, la programación automática y la generación de PDF no están implementados. Los reportes se generan y descargan localmente.
+
+---
+
+## 9. Historias de usuario (HU) de la versión final
+
+> Las historias se expresan como **HU** y reflejan lo que realmente hace la versión desplegada.
+
+### Épica A — Acceso y seguridad
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-01** | Como usuario quiero iniciar sesión con email y contraseña para acceder al WMS según mi rol. | ✅ |
+| **HU-02** | Como usuario quiero que la interfaz oculte las acciones que no puedo realizar para evitar errores operativos. | ✅ |
+| **HU-03** | Como administrador quiero crear, editar, activar y eliminar usuarios para mantener el equipo actualizado. | ✅ |
+| **HU-04** | Como administrador quiero que la API rechace acciones sin permiso aunque se invoque directamente el endpoint. | ✅ |
+| **HU-05** | Como usuario quiero mantener la sesión con un token de refresco para no volver a autenticarme en cada acción. | ✅ |
+
+### Épica B — Pedidos y olas
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-06** | Como coordinador quiero consultar y filtrar pedidos por estado, canal y riesgo de SLA para priorizar el trabajo. | ✅ |
+| **HU-07** | Como coordinador quiero registrar un pedido manual para casos excepcionales. | ✅ |
+| **HU-08** | Como coordinador quiero crear una ola con pedidos pendientes para liberar trabajo a picking. | ✅ |
+| **HU-09** | Como coordinador quiero cancelar pedidos que aún no fueron despachados para evitar trabajo innecesario. | ✅ |
+| **HU-10** | Como coordinador quiero ver el avance de una ola para saber cuántos pedidos faltan. | ✅ |
+
+### Épica C — Picking y packing
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-11** | Como picker quiero ver mis tareas asignadas para preparar los pedidos en el orden correcto. | ✅ |
+| **HU-12** | Como picker quiero iniciar y completar una tarea para que el pedido pase automáticamente a packing. | ✅ |
+| **HU-13** | Como picker quiero usar una vista de tarjetas en el móvil para operar sin tablas difíciles de leer. | ✅ |
+| **HU-14** | Como packer quiero ver la cola de empaque por estación para tomar la siguiente tarea. | ✅ |
+| **HU-15** | Como packer quiero completar el empaque para dejar el pedido listo para despacho. | ✅ |
+
+### Épica D — Despacho
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-16** | Como coordinador de despacho quiero generar un manifiesto con los pedidos listos para consolidar la recogida. | ✅ |
+| **HU-17** | Como coordinador quiero consultar manifiestos por transportadora y estado para hacer seguimiento. | ✅ |
+
+### Épica E — Devoluciones
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-18** | Como coordinador de devoluciones quiero registrar una devolución con motivo y cliente para iniciar el RMA. | ✅ |
+| **HU-19** | Como coordinador de devoluciones quiero triar la devolución para decidir si se reingresa, reprocesa, descarta o dona. | ✅ |
+| **HU-20** | Como coordinador de devoluciones quiero reingresar unidades al inventario para que vuelvan a estar disponibles. | ✅ |
+
+### Épica F — Inventario y maestros
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-21** | Como coordinador de almacenamiento quiero registrar y ajustar inventario por SKU, ubicación y lote. | ✅ |
+| **HU-22** | Como coordinador quiero administrar SKUs, canales y transportadoras para mantener los datos maestros. | ✅ |
+| **HU-23** | Como administrador quiero consultar el historial de movimientos de inventario para auditar entradas y salidas. | ✅ |
+
+### Épica G — Analítica y datos
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-24** | Como gerencia quiero ver KPIs ejecutivos calculados con la operación actual para tomar decisiones. | ✅ |
+| **HU-25** | Como analista quiero identificar cuellos de botella y la restricción actual para aplicar TOC. | ✅ |
+| **HU-26** | Como analista quiero consultar process mining y variantes para detectar desviaciones del flujo. | ✅ |
+| **HU-27** | Como analista quiero exportar reportes en XLSX, CSV o JSON para compartirlos con otras áreas. | ✅ |
+| **HU-28** | Como usuario con permiso de gestión sobre una tabla quiero importar pedidos, SKUs, inventario y devoluciones con validación para actualizar datos masivamente. | ✅ |
+| **HU-29** | Como analista quiero descargar plantillas con la estructura correcta para preparar mis archivos. | ✅ |
+
+### Épica H — Operación compartida
+
+| ID | Historia | Estado |
+|---|---|---|
+| **HU-30** | Como usuario quiero que mis acciones se vean en otros dispositivos en pocos segundos para trabajar en equipo. | ✅ |
+| **HU-31** | Como usuario quiero saber si estoy en vivo, conectando o sin conexión para entender el estado de la sincronización. | ✅ |
+| **HU-32** | Como usuario quiero que un conflicto de edición me avise en lugar de sobrescribir el trabajo de otro. | ✅ |
+| **HU-33** | Como administrador quiero reiniciar la demo para volver a la semilla cuando sea necesario. | ✅ |
+| **HU-34** | Como usuario quiero que cada acción quede en una bitácora con usuario, rol y detalle para auditar la operación. | ✅ |
+
+---
+
+## 10. Requerimientos no funcionales
+
+| Categoría | Requerimiento | Cómo se cumple |
+|---|---|---|
+| **Usabilidad** | Responsive en móvil, tablet y escritorio | Sidebar con drawer, tarjetas móviles, tablas con scroll y modales adaptativos |
+| **Accesibilidad** | Etiquetas y foco visibles | `label`, `aria-*`, roles de tab y contraste |
+| **Rendimiento** | Operación fluida en demo | Actualización optimista y consultas cada 5 s |
+| **Seguridad** | Contraseñas no reversibles | PBKDF2 + salt y JWT firmado |
+| **Autorización** | Permisos por rol | RBAC en frontend y servidor |
+| **Concurrencia** | Evitar pérdida de cambios | Revisión de estado y detección de conflicto |
+| **Persistencia** | Datos entre usuarios y dispositivos | PostgreSQL en Neon |
+| **Portabilidad** | Ejecución local sin backend | Modo local con `localStorage` |
+| **Mantenibilidad** | Código tipado y modular | TypeScript estricto, contextos y servicios separados |
+| **Observabilidad** | Diagnosticar fallos | `/api/v1/health`, logs de Vercel y bitácora funcional |
+| **Interoperabilidad** | Formatos abiertos | JSON, CSV, XLSX y SQL |
+
+---
+
+## 11. Ejecución local
+
+### Requisitos
+
+- Node.js 18 o superior.
+- Python 3.11 o superior.
+- PostgreSQL si se quiere probar el modo API (o usar el Neon del despliegue).
+
+### 11.1 Backend
+
 ```bash
-cd sisinfo-wms-demo/frontend
+cd backend
+python -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+
+export DATABASE_URL="postgresql://usuario:password@host:5432/base?sslmode=require"
+export JWT_SECRET="$(openssl rand -hex 32)"
+export CORS_ORIGINS="http://localhost:3000"
+
+uvicorn app.main:app --reload --port 8000
+```
+
+Verifica:
+
+```bash
+curl http://localhost:8000/api/v1/health
+```
+
+> Si no defines `DATABASE_URL`, la API usa SQLite temporal y `persistent` será `false`. Para la demo compartida usa PostgreSQL.
+
+### 11.2 Frontend
+
+```bash
+cd frontend
 npm install
 npm run dev
 ```
-Se abre en `http://localhost:3000`
 
-> La demo funciona **sin backend**: autenticación y datos operativos son mock/`localStorage`. El flujo entre roles está en `http://localhost:3000/operacion`.
+La aplicación se abre en **http://localhost:3000**.
 
-**Credenciales demo:**
-| Usuario | Rol | Password |
-|---------|-----|----------|
-| coord.operaciones@empresa.com | COORDINADOR_OLAS | demo123 |
-| admin.wms@empresa.com | ADMIN_WMS | demo123 |
-| analista.datos@empresa.com | ANALISTA_DATOS | demo123 |
-| picker1@empresa.com | PICKER | demo123 |
-| packer1@empresa.com | PACKER | demo123 |
+Para conectar la API local crea `frontend/.env.local`:
 
-> El administrador puede crear más usuarios en **Maestros → Usuarios** y entrar con ellos usando la contraseña demo definida al crearlos (por defecto `demo123`).
+```env
+VITE_API_URL=http://localhost:8000/api/v1
+```
 
-> Dentro de **Operación en Vivo** puedes cambiar de rol sin cerrar sesión con los botones “Probar como otro rol”. El estado compartido se conserva para que veas el impacto de cada perfil.
+Sin esa variable, la aplicación funciona en **modo local** con `localStorage`.
+
+### 11.3 Compilación
+
+```bash
+cd frontend
+npm run build
+```
+
+El resultado queda en `frontend/dist`.
 
 ---
 
-## ☁️ Despliegue en Vercel (demostración)
+## 12. Despliegue en Vercel + Neon (versión actual)
 
-La forma más simple publica únicamente el **frontend React/Vite** con datos locales. Para compartir registros entre usuarios y dispositivos, despliega también la API FastAPI y PostgreSQL siguiendo la **[guía full-stack](docs/03-despliegue-fullstack.md)**.
+Se usan **dos proyectos de Vercel** desde el mismo repositorio.
 
-La configuración ya está en `frontend/vercel.json`:
+### 12.1 Base de datos en Neon
+
+1. Crea o abre el proyecto en [Neon](https://console.neon.tech).
+2. Copia la cadena de conexión **pooled**:
+   ```text
+   postgresql://USUARIO:PASSWORD@HOST-POOLER/BD?sslmode=require
+   ```
+3. No la subas al repositorio ni la compartas en el chat.
+4. La API crea automáticamente `auth_users` y `wms_shared_state` al iniciar.
+
+> La conexión **no pooled** se usa solo para tareas administrativas o para crear el esquema durante la puesta en marcha. Para Vercel usa la **pooled**.
+
+### 12.2 Proyecto backend
+
+| Campo | Valor |
+|---|---|
+| Repositorio | El mismo del proyecto |
+| **Root Directory** | `backend` |
+| **Framework Preset** | FastAPI o detección automática |
+| **Runtime** | Python |
+| **Build Command** | Detección automática |
+| **Output Directory** | No aplica |
+
+Variables de entorno en **Production**:
+
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | Cadena **pooled** de Neon |
+| `JWT_SECRET` | Clave aleatoria larga (`openssl rand -hex 32`) |
+| `CORS_ORIGINS` | Dominio exacto del frontend, sin `/` final ni `/api/v1` |
+
+Después del despliegue verifica:
+
+```text
+https://TU-BACKEND.vercel.app/api/v1/health
+```
+
+Respuesta esperada:
 
 ```json
 {
-  "framework": "vite",
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "status": "ok",
+  "database": "postgresql",
+  "persistent": true,
+  "time": "..."
 }
 ```
 
-El *rewrite* es necesario para que React Router funcione al recargar rutas como `/operacion`.
+Si aparece `"persistent": false`, la API no está usando PostgreSQL: revisa `DATABASE_URL`, que esté asignada a Production y vuelve a desplegar.
 
-**Pasos:**
+También puedes abrir la documentación interactiva:
 
-1. Subir los cambios a GitHub:
-   ```bash
-   cd sisinfo-wms-demo
-   git add .
-   git commit -m "feat: actualizar demo WMS"
-   git push origin master
+```text
+https://TU-BACKEND.vercel.app/docs
+```
+
+### 12.3 Proyecto frontend
+
+| Campo | Valor |
+|---|---|
+| Repositorio | El mismo del proyecto |
+| **Root Directory** | `frontend` |
+| **Framework Preset** | Vite |
+| **Build Command** | `npm run build` |
+| **Output Directory** | `dist` |
+
+Variable de entorno en **Production**:
+
+| Variable | Valor |
+|---|---|
+| `VITE_API_URL` | `https://TU-BACKEND.vercel.app/api/v1` |
+
+Debe terminar exactamente en `/api/v1`, sin `/` final.
+
+**No agregues al frontend** `DATABASE_URL`, `DATABASE_URL_UNPOOLED` ni `JWT_SECRET`. Las credenciales de base de datos solo pertenecen al backend.
+
+Después de guardar la variable haz **Redeploy**: las variables `VITE_*` se incorporan en tiempo de build.
+
+### 12.4 Inicialización de los datos compartidos
+
+1. Abre el frontend en una ventana de incógnito.
+2. Inicia sesión con:
+   ```text
+   admin.wms@empresa.com
+   demo123
    ```
-2. En Vercel: **Add New Project → Import Git Repository**.
-3. Configurar el proyecto:
-   - **Root Directory:** `frontend`
-   - **Framework Preset:** Vite
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-4. **No se requieren variables de entorno** para la demo local (login y datos en el navegador).
-5. **Deploy**.
-6. **Modo full-stack opcional:** crea otro proyecto Vercel con Root Directory `backend`, configura PostgreSQL y después agrega `VITE_API_URL` al frontend. Los pasos exactos están en `docs/03-despliegue-fullstack.md`.
+3. El primer administrador carga la semilla en PostgreSQL si `wms_shared_state` está vacía.
+4. El header debe mostrar **En vivo**.
+5. Recarga la página: los datos deben permanecer.
 
-**Alcance y limitaciones de la demo en Vercel:**
+La carga inicial no sobrescribe datos existentes.
 
-- En modo local, los módulos usan datos precargados y acciones simuladas en el navegador: pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, usuarios y configuración. Los cambios se guardan en `localStorage` y no se sincronizan entre dispositivos.
-- En modo API, los cambios se guardan en PostgreSQL, el servidor valida los permisos y otros usuarios se sincronizan aproximadamente cada 5 segundos. La persistencia académica usa JSONB; el modelo normalizado completo sigue siendo una evolución pendiente.
-- Algunas operaciones heredadas de **Import/Export** todavía están diseñadas para la API real; la importación CSV específica de pedidos sí funciona localmente desde **Pedidos → Importar Pedidos**.
-- El plan **Hobby de Vercel** es para proyectos personales/no comerciales. Para una demo académica es suficiente; un uso comercial requeriría un plan de pago.
-- Streamlit, si se quiere mostrar, debe desplegarse aparte (Streamlit Community Cloud, Render, etc.).
+### 12.5 Verificación en Neon
+
+En el SQL Editor de Neon:
+
+```sql
+SELECT COUNT(*) AS usuarios FROM auth_users;
+-- Esperado: 12
+
+SELECT id, revision, updated_at FROM wms_shared_state;
+-- Esperado: una fila con id = 1
+
+SELECT
+  revision,
+  jsonb_array_length(data -> 'pedidos') AS pedidos,
+  jsonb_array_length(data -> 'olas') AS olas,
+  jsonb_array_length(data -> 'usuarios') AS usuarios
+FROM wms_shared_state
+WHERE id = 1;
+```
+
+### 12.6 Solución de problemas
+
+| Síntoma | Causa probable | Solución |
+|---|---|---|
+| El frontend muestra **Sin conexión** | `VITE_API_URL` ausente o incorrecta | Configúrala y haz Redeploy |
+| Error CORS | `CORS_ORIGINS` no coincide | Usa el dominio exacto, sin `/` final |
+| `persistent: false` | `DATABASE_URL` no aplicada | Configúrala en Production y redeploy |
+| Login 401 | Credenciales o usuario inactivo | Usa `admin.wms@empresa.com / demo123` |
+| 404 en `/health` | Ruta incompleta | Usa `/api/v1/health` |
+| Los datos no aparecen | Semilla no inicializada | Entra primero como administrador |
+| Conflicto al guardar | Otro usuario cambió el estado | Sincroniza y repite la acción |
 
 ---
 
-## 📁 Estructura del proyecto
+## 13. Credenciales demo
 
-```
+Contraseña para todos los usuarios: **`demo123`**
+
+| Email | Rol |
+|---|---|
+| `admin.wms@empresa.com` | ADMIN_WMS |
+| `admin.sistema@empresa.com` | ADMIN_SISTEMA |
+| `coord.operaciones@empresa.com` | COORDINADOR_OLAS |
+| `coord.inbound@empresa.com` | COORDINADOR_INBOUND |
+| `coord.almacen@empresa.com` | COORDINADOR_ALMACENAMIENTO |
+| `coord.outbound@empresa.com` | COORDINADOR_OUTBOUND |
+| `coord.devoluciones@empresa.com` | COORDINADOR_DEVOLUCIONES |
+| `analista.datos@empresa.com` | ANALISTA_DATOS |
+| `picker1@empresa.com` | PICKER |
+| `picker2@empresa.com` | PICKER |
+| `packer1@empresa.com` | PACKER |
+| `packer2@empresa.com` | PACKER |
+
+La semilla incluye 24 pedidos, 4 olas, tareas de picking y packing, 8 SKUs, inventario, devoluciones y una bitácora inicial.
+
+---
+
+## 14. Limitaciones y evolución
+
+| Tema | Versión actual | Evolución propuesta |
+|---|---|---|
+| **Modelo de datos** | Estado JSONB versionado | Esquema normalizado de `models/sql/schema.sql` |
+| **Sincronización** | Polling cada 5 s | WebSockets o SSE |
+| **Autenticación** | JWT + PBKDF2 local | Keycloak / OIDC corporativo |
+| **Autorización** | RBAC en la aplicación | RLS en PostgreSQL y políticas por tenant |
+| **Mensajería** | Acciones síncronas | Kafka + sagas para integraciones |
+| **Disponibilidad** | Una región | Multi-AZ, réplicas y DRP |
+| **Hardware** | Web responsive | Terminales RF y lectores de código de barras |
+| **Reportes** | Descarga local XLSX/CSV/JSON | PDF, correo y programación |
+| **Importación** | Pedidos, SKUs, inventario y devoluciones | Todas las tablas con validación transaccional |
+| **Integraciones** | Simuladas | APIs reales de marketplaces y transportadoras |
+| **Multi-tenant** | Un almacén demo | Suscripción SaaS por almacén y volumen |
+
+---
+
+## 15. Estructura del repositorio
+
+```text
 sisinfo-wms-demo/
-├── app/                          # Dashboard Streamlit original
-│   └── app.py
-├── backend/                      # API FastAPI desplegable en Vercel
+├── backend/
 │   ├── app/
-│   │   ├── main.py               # Auth, estado compartido, acciones y RBAC
-│   │   ├── database.py           # SQLAlchemy PostgreSQL/SQLite local
-│   │   └── security.py           # JWT, PBKDF2 y permisos
+│   │   ├── main.py          # API, RBAC por acción, endpoints demo
+│   │   ├── database.py      # SQLAlchemy y modelos operativos
+│   │   └── security.py      # JWT, PBKDF2 y permisos
 │   ├── requirements.txt
+│   ├── .env.example
+│   └── vercel.json
+├── frontend/
+│   ├── src/
+│   │   ├── pages/           # Dashboard, Operación, Pedidos, Picking, Packing,
+│   │   │                    # Inventario, Despacho, Devoluciones, Analítica,
+│   │   │                    # Import/Export, Maestros, Usuarios, Configuración
+│   │   ├── context/         # Auth, tema, datos compartidos del WMS
+│   │   ├── services/        # Cliente HTTP y modo local
+│   │   ├── utils/           # Analítica y intercambio de datos
+│   │   ├── components/      # Layout, header, sidebar y UI
+│   │   └── types/           # Tipos y permisos por rol
 │   ├── vercel.json
 │   └── .env.example
-├── models/
-│   └── sql/
-│       └── schema.sql            # DDL PostgreSQL/SQLite completo
-├── data/                         # CSVs de prueba
-│   ├── pedidos_ejemplo.csv
-│   ├── skus_ejemplo.csv
-│   ├── ubicaciones_ejemplo.csv
-│   ├── lineas_pedido_ejemplo.csv
-│   ├── inventario_ejemplo.csv
-│   └── usuarios_ejemplo.csv
-├── scripts/
-│   ├── init_db.py                # Inicializa SQLite + carga CSVs
-│   ├── simulate_toc.py           # Simulador discreto 5 pasos TOC (simpy)
-│   └── generate_data.py          # Genera CSVs sintéticos realistas
-├── frontend/                     # Frontend React/TypeScript
-│   ├── src/
-│   │   ├── components/           # Componentes reutilizables
-│   │   │   └── Layout/           # Sidebar, Header, MainLayout
-│   │   ├── pages/                # Páginas por módulo
-│   │   │   ├── Dashboard.tsx     # KPIs, Cuadrilátero, Alertas
-│   │   │   ├── OperationCenter.tsx # Flujo en vivo entre roles
-│   │   │   ├── Pedidos.tsx       # Gestión pedidos + bulk ops
-│   │   │   ├── PedidosExtras.tsx # Riesgo SLA, nuevo pedido, importar CSV
-│   │   │   ├── Olas.tsx          # Crear, listar y optimizar olas
-│   │   │   ├── Picking.tsx       # Tareas, rutas RF y productividad
-│   │   │   ├── Packing.tsx       # Tareas, estaciones y cola
-│   │   │   ├── Inventario.tsx    # Stock, ubicaciones, movimientos, conteo
-│   │   │   ├── Despacho.tsx      # Manifiestos, listos y transportadoras
-│   │   │   ├── Devoluciones.tsx  # RMA, triaje, reingreso y KPIs
-│   │   │   ├── Maestros.tsx      # SKUs, canales, transportadoras, reglas
-│   │   │   ├── Usuarios.tsx      # CRUD de usuarios y RBAC
-│   │   │   ├── Configuracion.tsx # Parámetros, integraciones, auditoría
-│   │   │   ├── Analytics.tsx     # KPIs, TOC, Process Mining
-│   │   │   └── ImportExport.tsx  # Import/Export CSV/XLSX/JSON/SQL
-│   │   ├── components/ModuleUI.tsx # Encabezados, modales y métricas compartidas
-│   │   ├── context/              # AuthContext, ThemeContext, WmsDataContext
-│   │   ├── services/             # API service (axios + interceptors)
-│   │   ├── types/                # TypeScript types centralizados
-│   │   ├── hooks/                # Custom hooks
-│   │   ├── utils/                # Utilidades
-│   │   └── styles/               # Tailwind + CSS global
-│   ├── vercel.json               # Configuración de despliegue en Vercel
-│   ├── package.json
-│   ├── tsconfig.json
-│   ├── vite.config.ts
-│   └── tailwind.config.js
-├── docs/
-│   ├── 01-catalogo-si.md         # Ficha Catálogo SI (MGGTI.LI.SI.02)
-│   ├── 02-arquitectura-referencia.md  # Arquitectura Referencia (MGGTI.LI.SI.14)
-│   └── 03-despliegue-fullstack.md # Vercel + FastAPI + PostgreSQL
-├── presentation/
-│   └── slides.md                 # Slides Markdown (Marp/Reveal.js)
-├── requirements.txt
-├── .gitignore
-└── CHANGELOG.md
+├── docs/                    # Catálogo, análisis y guía de despliegue
+├── models/sql/schema.sql    # Esquema normalizado (evolución)
+├── data/                    # Datos de soporte
+└── presentation/            # Material de presentación
 ```
 
 ---
 
-## 🎬 Demo en vivo - Qué mostrar en la presentación (15 min)
+## 16. Alineación con MGGTI (MinTIC 2023)
 
-| Min | Acción | Qué dice el presentador |
-|-----|--------|-------------------------|
-| 0-1 | Abrir frontend, login como **Coordinador Olás** | "Acceso por rol - cada usuario ve solo su módulo" |
-| 1-2 | **Dashboard** - KPIs, Cuadrilátero, Alertas | "Cuadrilátero del Diablo: Tiempo -66%, Costo -24%, Calidad +4.4pp, Flex +14.6%" |
-| 2-3 | **Analytics > KPIs** - Evolución histórica | "Métricas reales vs simuladas - listo para Fase 0 medición real" |
-| 3-4 | **Analytics > TOC** - 5 pasos restricción | "TOC demuestra: mejorar solo picking mueve cuello a etiquetado → packing" |
-| 4-5 | **Analytics > Cuellos Botella** - Tiempo real | "Restricción actual: Packing 83% - gatillo auto a 90% util" |
-| 5-6 | **Analytics > Process Mining** - Variantes | "87% conformidad - 13% desviaciones detectadas (faltantes, daños)" |
-| 6-7 | **Pedidos** - Filtros, riesgo SLA, bulk ops | "Gestión sobre los datos compartidos: riesgo SLA, liberar en nueva ola y cancelar en masa" |
-| 7-8 | **Import/Export** - Plantillas, validación | "Exportar 12 tablas a XLSX/JSON/SQL + Importar con reglas calidad Sección 9.4" |
-| 8-9 | **Arquitectura** - SOA, Saga, RBAC, DRP | "Multi-AZ Activo-Activo, RTO 15min, Saga/Outbox sin 2PC, RF offline-first" |
-| 9-11 | **Operación en Vivo** - crear ola como Coordinador | "La ola genera tareas de picking automáticamente para el equipo" |
-| 11-12 | Cambiar a **Picker** - iniciar y completar picking | "El pedido pasa solo a la cola de Packing" |
-| 12-13 | Cambiar a **Packer** - completar empaque | "El coordinador ya lo ve listo para despacho" |
-| 13-14 | Volver a **Coordinador** - generar manifiesto | "El pedido queda despachado y visible para todos los roles" |
-| 14-15 | Cambiar a **Analista** - revisar bitácora y KPIs | "La analítica refleja el efecto real de las acciones de cada rol" |
+| Lineamiento | Estado | Evidencia en esta versión |
+|---|---|---|
+| **LI.SI.01** Metodología de desarrollo | ✅ | Fases, BPMN, iteraciones y control de versiones |
+| **LI.SI.02** Catálogo de sistemas | ✅ | `docs/01-catalogo-si.md` |
+| **LI.SI.03** Usabilidad y accesibilidad | 🟡 Parcial | Responsive, etiquetas y contraste; falta auditoría WCAG formal |
+| **LI.SI.04** Ambientes independientes | 🟡 Parcial | Local y producción Vercel; sin QA/staging dedicado |
+| **LI.SI.05** Análisis de requerimientos | ✅ | HU, RF, RNF y trazabilidad |
+| **LI.SI.06** CI/CD | 🟡 Parcial | Despliegue desde Git en Vercel; sin pipelines de calidad |
+| **LI.SI.07** Seguridad de la información | 🟡 Parcial | JWT, PBKDF2, RBAC y CORS; faltan RLS y auditoría externa |
+| **LI.SI.08** Gestión de datos | 🟡 Parcial | Exportación, importación validada y bitácora |
+| **LI.SI.11** Gobierno de datos | 🟡 Parcial | Reglas de calidad y permisos; sin catálogo de datos formal |
+| **LI.SI.12** Métricas y monitoreo | 🟡 Parcial | KPIs y health check; sin APM ni alertas externas |
+| **LI.SI.13** Continuidad | ⛔ No implementado | Sin DRP ni multi-AZ en esta demo |
+| **LI.SI.14** Interoperabilidad | ✅ | API REST con OpenAPI y formatos abiertos |
 
 ---
 
-## 🧩 Módulos con datos y acciones simuladas
+## 17. Equipo y licencia
 
-Todos los módulos leen y escriben el mismo estado persistido en `localStorage` (`wms_demo_state_v1`). La interfaz respeta los permisos del rol activo.
+Proyecto académico de **Sistemas de Información**, Universidad Nacional de Colombia, 2026.
 
-| Módulo | Datos precargados | Acciones disponibles |
-|--------|-------------------|----------------------|
-| **Pedidos** | 24 pedidos multicanal | Filtrar, ver riesgo SLA, crear pedido manual, importar CSV, liberar ola y cancelar en masa |
-| **Olás** | 4 olas con pedidos asociados | Crear ola por SLA, seleccionar pedidos, optimizar por riesgo, expandir detalle |
-| **Picking** | Tareas generadas por las olas | Iniciar/completar tareas, ver rutas por zona y productividad |
-| **Packing** | Cola de empaque por estación | Completar empaques, ver estaciones y estadísticas |
-| **Inventario** | 8 registros con lote, clase ABC y stock | Registrar stock, ajustar cantidades, eliminar, ver ubicaciones, movimientos, conteo y reabastecimiento |
-| **Despacho** | Manifiestos y pedidos listos | Generar manifiesto, despachar y consultar transportadoras |
-| **Devoluciones** | 5 RMA en distintos estados | Registrar RMA, triar (reingreso, reproceso, merma, donación), ver KPIs |
-| **Maestros** | 8 SKUs, canales y 4 transportadoras | Crear/editar/eliminar SKUs, canales y transportadoras; activar reglas de calidad |
-| **Usuarios** | 12 usuarios con 10 roles | Crear, editar, activar/desactivar, eliminar e iniciar sesión como cualquier usuario activo |
-| **Configuración** | Parámetros, integraciones y bitácora | Ajustar umbrales, toggles operativos y revisar auditoría |
-| **Analytics** | KPIs, TOC, process mining | Visualización de solo lectura y exportación |
-
-> **Permisos:** el menú y los botones se ocultan o bloquean según el rol. Por ejemplo, un picker no puede crear olas y un analista no puede modificar inventario. Los cambios de un rol se ven al iniciar sesión con otro.
+Uso educativo. Las marcas, canales y transportadoras mencionadas son referencias de dominio y no implican integración real.
 
 ---
 
-## 🔄 Flujo entre roles (guion corto)
+## 18. Referencias
 
-La demo conserva el estado en `localStorage`, así que las acciones de un rol se ven al cambiar de perfil:
-
-1. **Coordinador de Olas** (`coord.operaciones@empresa.com`): entra a **Operación en Vivo**, selecciona pedidos pendientes y pulsa **Crear ola**.
-   - Se generan tareas de picking visibles para los pickers.
-2. **Picker** (`picker1@empresa.com`): inicia y completa una tarea de picking.
-   - El pedido pasa automáticamente a la cola de **Packing**.
-3. **Packer** (`packer1@empresa.com`): completa el empaque.
-   - El pedido queda **Listo para despacho** y visible para coordinación.
-4. **Coordinador de Olas**: genera el **manifiesto** con la transportadora.
-   - El pedido pasa a **Despachado**.
-5. **Analista** (`analista.datos@empresa.com`): revisa la **bitácora**, la trazabilidad y los indicadores actualizados.
-
-Puedes usar los botones **“Probar como otro rol”** dentro de *Operación en Vivo* para cambiar de perfil sin cerrar sesión. El coordinador dispone de **Reiniciar demo** para regenerar los datos semilla.
-
----
-
-## 🗄️ Modelo de datos - Tablas principales
-
-| Tabla | Propósito | Clave del documento |
-|-------|-----------|---------------------|
-| `pedidos` | Cabecera pedido multicanal | M1 - Gestión pedidos |
-| `lineas_pedido` | Detalle SKU + ubicación origen | Picking por lotes |
-| `olas` | Liberación dinámica por SLA | P05 - Planeación olas |
-| `inventario` | Stock por ubicación + lote + vencimiento | M6 - Control inventario |
-| `picking_tareas` | Tareas RF con timestamps reales | P06 - Picking |
-| `packing_tareas` | Verificación + peso + etiqueta API | P07 - Empaque integrado |
-| `devoluciones` | RMA + triaje + reingreso | P09 - Logística inversa |
-| `eventos_proceso` | **Process Mining** - timestamps por actividad | Sección 9.5 + Fase 0 |
-| `usuarios` | RBAC: PICKER, PACKER, COORDINADOR, ANALISTA, ADMIN | Sección 13.3 |
-| `outbox_eventos` | Saga/Outbox consistencia eventual | Sección 13.1 |
-| `reglas_calidad` | Gobernanza datos (Sección 9.4) | MGGTI.LI.SI.11 |
-
----
-
-## 📊 Datos de prueba incluidos
-
-```bash
-# 50 pedidos con distribución realista
-data/pedidos_ejemplo.csv
-# - 60% típico (2 líneas), 25% simple (1 línea A), 15% grande (6 líneas)
-# - SLA: 70% mismo día, 30% estándar
-# - Canales: mercado_libre, tienda_propia, amazon, linio
-
-# 30 SKUs clase ABC
-data/skus_ejemplo.csv
-# - Clase A (20% SKUs = 80% líneas): 6 SKUs, alta rotación
-# - Clase B (30% SKUs = 15% líneas): 9 SKUs
-# - Clase C (50% SKUs = 5% líneas): 15 SKUs
-
-# 20 ubicaciones picking + reabastecimiento
-data/ubicaciones_ejemplo.csv
-# - Zonas: PICKING_A, PICKING_B, PICKING_C, REABAST, DEVOLUCIONES
-# - Slotting ABC: A en zona A (cercana), C en zona C (lejos)
-```
-
-> **Datos del frontend:** además de los CSV, la demo React genera datos semilla en `localStorage`: 24 pedidos distribuidos por etapa, olas, tareas de picking y packing, manifiestos y una bitácora de eventos entre roles. Se regeneran con **Reiniciar demo** (coordinador) o limpiando el almacenamiento del navegador.
-
----
-
-## 🔧 Scripts útiles
-
-```bash
-# Generar NUEVOS datos sintéticos (sobrescribe CSVs)
-python scripts/generate_data.py --pedidos 200 --skus 50 --ubicaciones 30
-
-# Ejecutar simulación TOC completa (guarda CSV resultados)
-python scripts/simulate_toc.py --dias 30 --pedidos-dia 1200 --modo to-be
-
-# Ver esquema SQL generado
-cat models/sql/schema.sql | head -80
-
-# Frontend desarrollo
-cd frontend && npm run dev
-
-# Frontend build producción
-cd frontend && npm run build
-```
-
----
-
-## 📈 Métricas clave del documento (hardcoded en dashboard)
-
-| Métrica | AS-IS | TO-BE | Mejora |
-|---------|-------|-------|--------|
-| Ciclo en CD | 3.85 h | 1.31 h | **-66%** |
-| Pedido perfecto | 94.1% | 98.5% | **+4.4 pp** |
-| Prod. picking (ped/hora) | 12.0 | 16.7 | **+39%** |
-| Personal normal | 38 | 29 | **-24%** |
-| Personal pico | 73 | 50 | **-32%** |
-| Capacidad (ped/día) | 1,260 | 1,444 | **+14.6%** |
-| Eficiencia flujo | 4.7% | 9.6% | **+104%** |
-| WIP promedio | 577 | 196 | **-66%** |
-| Reingreso devoluciones | 4.5 días | 1.0 día | **-78%** |
-| **ROI** | — | **VPN $48.9k / TIR 32% / Payback 18m** | — |
-
----
-
-## 🏗️ Arquitectura técnica (resumen)
-
-```
-┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
-│   Canales       │     │   API Gateway    │     │   WMS Core      │
-│ (Marketplaces,  │────▶│  (Kong/Apigee)   │────▶│  (Pedidos,      │
-│  OMS, ERP)      │     │  Rate limit,     │     │   Inventario,   │
-│  REST/Webhook   │     │  Auth OAuth2)    │     │   Olas, Picking,│
-└─────────────────┘     └──────────────────┘     │   Packing,      │
-                                                  │   Despacho,     │
-                                                  │   Devoluciones) │
-                                                  └────────┬────────┘
-                                                           │
-                               ┌───────────────────────────┼───────────────────────────┐
-                               ▼                           ▼                           ▼
-                        ┌─────────────┐             ┌─────────────┐             ┌─────────────┐
-                        │  Transport- │             │    ERP      │             │  Analytics  │
-                        │  adoras     │             │  (Contab,   │             │  (Process   │
-                        │  (API guías,│             │   Finanzas) │             │   Mining,   │
-                        │   tracking) │             │             │             │   KPIs)     │
-                        └─────────────┘             └─────────────┘             └─────────────┘
-```
-
-**Patrones implementados:**
-- **Saga / Outbox** (`eventos_proceso` + tabla outbox) para consistencia eventual sin 2PC
-- **RBAC** OAuth2/OpenID Connect + roles en `usuarios.rol` + RLS PostgreSQL
-- **DRP** Multi-AZ activo-activo, RTO ≤ 15 min, RPO ≤ 1 min
-- **Modo contingencia RF** Cola local en SQLite → sync automático al recuperar conectividad
-- **CQRS** Vistas materializadas (`v_pedidos_ciclo`, `v_utilizacion_recursos`) para BI
-- **Event Sourcing** `eventos_proceso` como fuente verdad temporal
-
----
-
-## 👥 Equipo
-
-| Rol | Nombre | Email |
-|-----|--------|-------|
-| Ingeniería de Sistemas | Manuel Federico Castro Suárez | mcastrosu@unal.edu.co |
-| Ingeniería Industrial | Camila Andrea Palmar Solano | cpalmar@unal.edu.co |
-| Ingeniería Industrial | Santiago Villarreal Castro | svillarrealc@unal.edu.co |
-
-**Profesora:** Helga Duarte (hduarte@unal.edu.co)
-
----
-
-## 📋 Historias de Usuario (User Stories)
-
-### ÉPICA 1: Gestión de Pedidos Multicanal (M1)
-| ID | Historia | Criterios Aceptación | Prioridad |
-|----|----------|---------------------|-----------|
-| **US-001** | Como **Coordinador Olás**, quiero ver todos los pedidos entrantes de todos los canales en una sola vista para priorizar la liberación por SLA. | - Lista unificada pedidos ML, Tienda Propia, Amazon, Linio<br>- Filtros: estado, canal, fecha, riesgo SLA<br>- Indicador visual riesgo SLA (<4h)<br>- Ordenamiento por prioridad/promesa | **Must** |
-| **US-002** | Como **Sistema**, quiero validar automáticamente pedidos entrantes (SKU existe, stock disponible, dirección completa) para rechazar inválidos antes de entrar a ola. | - Validación síncrona <200ms<br>- Reglas: SKU activo, stock >0, dirección completa, formato EAN<br>- Rechazo con motivo claro al canal<br>- Evento `PEDIDO_CREADO` / `PEDIDO_VALIDADO` en `eventos_proceso` | **Must** |
-| **US-003** | Como **Coordinador Olás**, quiero crear olas dinámicas cada 30 min agrupando pedidos por SLA (Mismo Día / Estándar) para optimizar picking. | - Crear ola manual o automática (cron 30 min)<br>- Asignar pedidos por prioridad SLA + margen/min picking<br>- Corte automático a las 15:30 para mismo día<br>- Evento `OLA_CREADA` / `OLA_LIBERADA` | **Must** |
-| **US-004** | Como **Analista**, quiero exportar pedidos a XLSX/JSON para análisis externo. | - Exportar con filtros aplicados<br>- Incluir líneas, SKUs, ubicaciones sugeridas<br>- Formatos: CSV, XLSX, JSON, SQL INSERT<br>- Trazabilidad en `outbox_eventos` | **Should** |
-
-### ÉPICA 2: Picking por Lotes + Slotting ABC (P06, P04)
-| ID | Historia | Criterios Aceptación | Prioridad |
-|----|----------|---------------------|-----------|
-| **US-010** | Como **Picker (RF)**, quiero recibir tareas de picking agrupadas por ola y optimizadas por ruta (slotting ABC) para minimizar desplazamientos. | - App RF nativa Flutter offline-first<br>- Tareas ordenadas por ruta óptima (A→B→C)<br>- Escaneo SKU + ubicación + cantidad<br>- Confirmación con foto opcional<br>- Reporte excepciones: faltante, daño, ubicación incorrecta<br>- Sync automático al recuperar conectividad | **Must** |
-| **US-011** | Como **Coordinador Almacenamiento**, quiero que el sistema sugiera ubicaciones de slotting ABC automáticamente para maximizar productividad. | - Clase A → PICKING_A (cercana, dinámica)<br>- Clase B → PICKING_B (estantería)<br>- Clase C → PICKING_C (piso/lejos)<br>- Rebalanceo mensual basado en rotación real<br>- Evento `SLOTTING_ACTUALIZADO` | **Must** |
-| **US-012** | Como **Picker**, quiero reportar faltantes/daños en tiempo real sin esperar aprobaciones para no detener mi ruta. | - Botón "Excepción" en cada tarea<br>- Tipos: FALTANTE, DAÑO, UBICACIÓN_INCORRECTA<br>- Acción inmediata: OMITIR, REEMPLAZAR, ESCALAR<br>- Notificación a Coordinador Olás + Inventario<br>- Evento `EXCEPCION_FALTANTE` / `EXCEPCION_DANO` | **Must** |
-
-### ÉPICA 3: Packing Integrado con APIs Transportadoras (P07)
-| ID | Historia | Criterios Aceptación | Prioridad |
-|----|----------|---------------------|-----------|
-| **US-020** | Como **Packer**, quiero verificar + pesar + generar etiqueta transportadora en una sola estación para eliminar etapa separada de etiquetado. | - Estación con balanza + impresora integrada<br>- Escaneo pedido → verifica líneas → pesa → dims → genera guía API<br>- Transportadora seleccionada por reglas (SLA, costo, cobertura)<br>- Etiqueta imprime auto + tracking registra<br>- Evento `VERIFICACION_FIN`, `PESAJE`, `ETIQUETADO`, `LISTO` | **Must** |
-| **US-021** | Como **Sistema**, quiero llamar API transportadora (Servientrega/Coordinadora/Envía) con reintentos y fallback a modo contingencia. | - Timeout 5s, reintentos 3x con backoff<br>- Fallback: genera etiqueta PDF local + cola sync<br>- Idempotencia por `guia_transportadora` único<br>- Evento `GUIA_GENERADA` / `GUIA_FALLBACK` en outbox | **Must** |
-
-### ÉPICA 4: Devoluciones con Triaje (P09)
-| ID | Historia | Criterios Aceptación | Prioridad |
-|----|----------|---------------------|-----------|
-| **US-030** | Como **Coordinador Devoluciones**, quiero recepcionar devoluciones por escaneo QR del RMA para iniciar triaje inmediato. | - Escaneo QR RMA → auto-completa pedido original, SKU, cliente<br>- Estado inicial: `RECIBIDO`<br>- Foto obligatoria del estado recibido<br>- Evento `RECIBIDA` | **Must** |
-| **US-031** | Como **Inspector**, quiero clasificar devoluciones en triaje rápido (vendible/reproceso/merma/donación) para reingresar stock en <1 día. | - 3 rutas: INSPECCION_RAPIDA (2 min), INSPECCION_DETALLADA (6 min), DESCARTAR<br>- Decisión registra: `estado_final` + `cantidad_reingresada` + `ubicacion_destino`<br>- Reingreso automático a inventario si `STOCK_VENDIBLE`<br>- Evento `TRIAGE_FIN`, `REINGRESO` | **Must** |
-
-### ÉPICA 5: Analytics, Process Mining y KPIs (Sección 10, 11, 14, 9.5)
-| ID | Historia | Criterios Aceptación | Prioridad |
-|----|----------|---------------------|-----------|
-| **US-040** | Como **Gerente Operaciones**, quiero ver el Cuadrilátero del Diablo (Tiempo, Costo, Calidad, Flex) en tiempo real para tomar decisiones. | - 4 tarjetas KPI principales con tendencia vs periodo anterior<br>- Gráfico radar AS-IS vs TO-BE<br>- Alertas automáticas si KPI fuera de rango<br>- Drill-down a detalle por dimensión | **Must** |
-| **US-041** | Como **Analista**, quiero análisis de cuellos de botella (TOC) automático para saber dónde está la restricción actual. | - Identifica recurso con mayor utilización (>85%)<br>- Muestra evolución histórica restricción<br>- Proyección 7 días con tendencia<br>- Recomendación: EXPLOTAR / SUBORDINAR / ELEVAR | **Must** |
-| **US-042** | Como **Analista**, quiero Process Mining sobre `eventos_proceso` para descubrir variantes reales vs modelo BPMN. | - Descubre variantes automáticamente (secuencias actividades)<br>- % conformidad vs modelo feliz<br>- Tiempo promedio por variante<br>- Top 5 desviaciones: faltante, daño, cancelación, reproceso | **Must** |
-| **US-043** | Como **Analista**, quiero simular escenarios TOC (5 pasos) para predecir impacto de cambios. | - Input: demanda, configuración actual<br>- Output: capacidad, utilización, restricción por paso<br>- Comparación AS-IS vs TO-BE lado a lado<br>- Exportar reporte a PDF/XLSX | **Should** |
-
-### ÉPICA 6: Import/Export y Gobernanza Datos (Sección 9.4, MGGTI.LI.SI.11)
-| ID | Historia | Criterios Aceptación | Prioridad |
-|----|----------|---------------------|-----------|
-| **US-050** | Como **Admin WMS**, quiero exportar cualquier tabla a CSV/XLSX/JSON/SQL con filtros para respaldos y migraciones. | - 12 tablas disponibles<br>- Filtros: fecha, estado, canal, zona<br>- Incluir relaciones (FKs) opcional<br>- SQL genera INSERTs con transacción<br>- Progreso visible para tablas grandes (>100k) | **Must** |
-| **US-051** | Como **Admin WMS**, quiero importar datos masivos con validación de reglas de calidad antes de persistir. | - Subir CSV/XLSX/JSON<br>- Mapeo visual columnas archivo → BD<br>- Validación reglas: NOT_NULL, UNIQUE, RANGE, REGEX, FK_EXISTS<br>- Modo: INSERT / UPSERT / REPLACE<br>- Reporte errores por fila + resumen | **Must** |
-| **US-052** | Como **Admin WMS**, quiero descargar plantillas vacías con headers correctos y tipos de dato para cada tabla. | - 12 plantillas (una por tabla)<br>- Incluye fila de ejemplo con datos válidos<br>- Comentarios en headers con reglas<br>- Formatos: CSV, XLSX, JSON | **Should** |
-
-### ÉPICA 7: Arquitectura, Seguridad y Operación (MGGTI.LI.SI.04, .06, .07, .08, .12, .13, .14)
-| ID | Historia | Criterios Aceptación | Prioridad |
-|----|----------|---------------------|-----------|
-| **US-060** | Como **DevOps**, quiero pipeline CI/CD (GitHub Actions) que ejecute tests, security, build y deploy a K8s via GitOps. | - PR: lint, typecheck, unit tests, SAST, SCA<br>- Merge main: build image, push registry, update Helm values<br>- ArgoCD sincroniza automáticamente<br>- Rollback = git revert<br>- Environments: DEV → QA → STAGING → PROD | **Must** |
-| **US-061** | Como **CISO**, quiero RBAC completo con OAuth2/OIDC (Keycloak), RLS en BD y auditoría de accesos. | - Roles: PICKER, PACKER, COORDINADOR_*, ANALISTA, ADMIN<br>- RLS: PICKER solo ve sus tareas, COORDINADOR ve su zona<br>- MFA obligatorio para ADMIN<br>- Logs de acceso en `eventos_proceso` tipo `ACCESO` | **Must** |
-| **US-062** | Como **SRE**, quiero DRP probado: RTO ≤ 15 min, RPO ≤ 1 min, failover automático multi-AZ. | - PostgreSQL: replicación síncrona + PITR (pgBackRest)<br>- K8s: PodDisruptionBudgets, anti-affinity multi-AZ<br>- Health checks: liveness/readiness + /health/ready/live<br>- Chaos engineering mensual: kill pod, kill AZ, network partition | **Must** |
-| **US-063** | Como **Desarrollador**, quiero observabilidad nativa: logs JSON, métricas Prometheus, traces Jaeger. | - Logs: timestamp, level, service, trace_id, span_id, user_id<br>- Métricas RED (Rate, Errors, Duration) por endpoint<br>- Traces: propagación W3C TraceContext end-to-end<br>- Dashboards Grafana: KPIs, capacity, errors, latency | **Should** |
-
----
-
-## 📋 Requerimientos Funcionales (RF) - Resumen por Módulo
-
-| Módulo | RF Principales | Referencia Doc |
-|--------|----------------|----------------|
-| **Pedidos (M1)** | Captura multicanal, validación automática, asignación olas, cancelación, riesgo SLA | Sec 7.2, 12 |
-| **Olás (P05)** | Creación dinámica cada 30 min, corte SLA, optimización por restricción, asignación masiva | Sec 12, 11 |
-| **Picking (P06)** | Tareas RF, slotting ABC, rutas optimizadas, excepciones, confirmación cantidad | Sec 12, 11 |
-| **Packing (P07)** | Verificación líneas, peso/dimensiones, etiqueta API transportadora, estado listo | Sec 12, 13 |
-| **Inventario (M6)** | Stock por ubi/lote/venc, ajustes, reservas, conteo cíclico, reabastecimiento predictivo | Sec 9, 12 |
-| **Despacho (M4)** | Manifiestos por transportadora, pedidos listos, impresión, tracking | Sec 12, 13 |
-| **Devoluciones (M5/P09)** | RMA QR, triaje 3 rutas, reingreso stock, merma/donación, KPIs reingreso | Sec 12, 11 |
-| **Analytics** | Cuadrilátero KPIs, TOC 5 pasos, cuellos botella tiempo real, Process Mining, reportes | Sec 10, 11, 14, 9.5 |
-| **Import/Export** | 12 tablas, 4 formatos, validación reglas calidad, plantillas, mapeo columnas | Sec 9.4, MGGTI |
-| **Maestros** | SKUs (ABC), Canales, Transportadoras, Usuarios RBAC, Reglas calidad | Sec 9, 13.3 |
-| **Config** | Parámetros WMS, integraciones APIs, notificaciones, auditoría | Sec 13, MGGTI |
-
----
-
-## 📋 Requerimientos No Funcionales (RNF) - Alineados MGGTI.LI.SI.12 + Tablas 5-6
-
-| Atributo | Sub-atributo | Métrica | Meta | Verificación |
-|----------|--------------|---------|------|--------------|
-| **Rendimiento** | Tiempo respuesta API | P95 | < 200ms | k6 load test |
-| | Throughput | req/s | > 1,000 | k6 stress test |
-| | Latencia canal→WMS | seg | ≤ 60s | APM monitoring |
-| **Disponibilidad** | Uptime | % | > 99.9% | Prometheus 24/7 |
-| | RTO | min | ≤ 15 | DRP test trimestral |
-| | RPO | min | ≤ 1 | Replicación síncrona |
-| **Escalabilidad** | Escalado horizontal | pods K8s | Auto-scaling HPA | Load test 2.4x pico |
-| | Conexiones RF concurrentes | terminals | 200 simultáneas | Test carga RF |
-| **Seguridad** | Autenticación | OAuth2/OIDC | 100% endpoints | SAST/DAST |
-| | Autorización | RBAC+ABAC | 100% recursos | Pen test |
-| | Cifrado reposo | AES-256 | 100% datos sensibles | Auditoría config |
-| | Cifrado tránsito | TLS 1.3 | 100% comunicaciones | SSL Labs A+ |
-| **Usabilidad** | Tiempo aprendizaje picker | min | < 30 | Test usabilidad (SUS > 80) |
-| | Accesibilidad web | WCAG 2.1 | Nivel AA | axe-core audit |
-| **Mantenibilidad** | Cobertura pruebas | % | > 80% unit, > 60% int | SonarQube |
-| | Deuda técnica | Rating | ≤ A | SonarQube |
-| **Interoperabilidad** | Estándares API | OpenAPI 3.0 | 100% endpoints | Validación spec |
-| | Formatos datos | JSON/CSV | 100% | Documentación |
-
----
-
-## ✅ Alineación MGGTI - Guía Gestión SI (MinTIC 2023)
-
-| Lineamiento MGGTI | Código | Estado en Proyecto | Evidencia |
-|-------------------|--------|-------------------|-----------|
-| Metodología desarrollo | LI.SI.01 | ✅ Implementada | Fases 1-4, BPMN, Sprint 2 semanas, GitOps |
-| Catálogo SI | LI.SI.02 | ✅ Completo | `docs/01-catalogo-si.md` (Ficha WMS-EC) |
-| Guía usabilidad/accesibilidad | LI.SI.03 | 🟡 En progreso | Tailwind + Headless UI + WCAG 2.1 AA target |
-| Ambientes independientes | LI.SI.04 | ✅ Diseñado | DEV/QA/STAGING/PROD + GitOps ArgoCD |
-| Análisis requerimientos | LI.SI.05 | ✅ Completo | PEN/PETI, User Stories, Matriz trazabilidad |
-| CI/CD | LI.SI.06 | ✅ Diseñado | GitHub Actions + ArgoCD + Helm |
-| Plan de pruebas | LI.SI.07 | ✅ Definido | Unit/Int/E2E/Perf/Seg/Acc/Chaos |
-| Manuales usuario/técnico/op | LI.SI.08 | 🟡 En progreso | RF App, Web Dashboard, API Docs, Runbooks |
-| Plan mantenimiento + ANS | LI.SI.09 | ✅ Definido | Correctivo/Evolutivo/Adaptativo/Preventivo |
-| Servicios mantenimiento 3ros | LI.SI.10 | N/A | Desarrollo interno |
-| Plan calidad | LI.SI.11 | ✅ Definido | Quality Gates PR, Reglas calidad BD, Mutación testing |
-| Requerimientos no funcionales | LI.SI.12 | ✅ Completo | Tabla RNF arriba + Tablas 5-6 MinTIC |
-| Accesibilidad | LI.SI.13 | 🟡 Target AA | Headless UI, semántica HTML, contraste, foco |
-| Arquitectura software | LI.SI.14 | ✅ Completa | `docs/02-arquitectura-referencia.md` + ADRs + C4 |
-
-**Artefactos MGGTI generados (Tabla 8):**
-- ✅ Catálogo de SI (`docs/01-catalogo-si.md`)
-- ✅ Arquitectura Referencia (`docs/02-arquitectura-referencia.md`)
-- ✅ Arquitectura Solución (C4 Context/Container/Component en docs)
-- ✅ Matriz Proceso vs SI (Sección 4.2 documento proyecto)
-- ✅ Matriz Integración/Interoperabilidad (Sección 4.2 + `docs/01-catalogo-si.md`)
-- ✅ Plan de Pruebas (Épica US-060+US-062)
-- ✅ Manuales (en progreso)
-- ✅ Fichas Requerimientos / User Stories (esta sección)
-- ✅ Prototipos Interfaces (Figma/Storybook - por hacer)
-- ✅ Código Fuente (frontend + backend + SQL + scripts)
-- ✅ Hojas de Estilo (Tailwind config + Design System)
-- ✅ Plan Proyecto / Backlog (Fases 1-4 documento)
-
----
-
-## 🎯 Próximos Pasos (Roadmap Técnico)
-
-> **Estado actual:** demo frontend funcional y **responsive**, con todos los módulos operativos, gestión de usuarios/RBAC, modo oscuro y datos locales. Incluye además **API FastAPI opcional con JWT, RBAC del lado del servidor, persistencia PostgreSQL compartida y sincronización cada 5 segundos**. Pendiente para producción: modelo normalizado completo, Keycloak/OIDC, Kafka/Saga, multi-tenancy, pruebas E2E, observabilidad y despliegue multi-AZ.
-
-| Sprint | Entregable | Responsable |
-|--------|------------|-------------|
-| **Sprint 1** | Frontend: Dashboard + Pedidos + Auth + API Mock | Sistemas |
-| **Sprint 2** | Frontend: Olás + Picking (RF Web) + Packing | Sistemas + Industrial |
-| **Sprint 3** | Frontend: Inventario + Despacho + Devoluciones | Industrial |
-| **Sprint 4** | Frontend: Analytics completo (TOC, Process Mining) | Industrial |
-| **Sprint 5** | Frontend: Import/Export + Maestros + Config | Sistemas |
-| **Sprint 6** | Backend Real: FastAPI + PostgreSQL + Tests | Sistemas |
-| **Sprint 7** | Integración Frontend-Backend + E2E Tests | Equipo |
-| **Sprint 8** | RF App Flutter (offline-first) + Piloto bodega | Sistemas |
-| **Sprint 9** | Observabilidad + CI/CD + DRP Test | Sistemas |
-| **Sprint 10** | Documentación final + Presentación + Entrega | Equipo |
-
----
-
-## 📄 Licencia
-
-Uso académico - Universidad Nacional de Colombia - 2026
-
----
-
-## 🔗 Referencias Clave
-
-1. **Documento Proyecto SISINFO.pdf** - Base teórica completa (entregable académico)
-2. **Gestión de SI.pdf (MGGTI MinTIC 2023)** - Lineamientos obligatorios entidades públicas
-3. **APQC PCF 4.0** - Marco clasificación procesos (Sección 4)
-4. **TOC (Goldratt)** - Teoría Restricciones 5 pasos (Sección 11)
-5. **BPMN 2.0** - Modelado procesos (Sección 8)
-6. **Saga Pattern / Transactional Outbox** - Transacciones distribuidas (Sección 13.1)
-7. **C4 Model (Simon Brown)** - Documentación arquitectura
-8. **WCAG 2.1 AA** - Accesibilidad web (MGGTI.LI.SI.13)
+- Documento de análisis y rediseño de procesos del proyecto.
+- `docs/03-despliegue-fullstack.md` — guía detallada de despliegue.
+- `models/sql/schema.sql` — esquema normalizado de evolución.
+- [FastAPI](https://fastapi.tiangolo.com/), [React](https://react.dev/), [Vercel](https://vercel.com/docs), [Neon](https://neon.com/docs).

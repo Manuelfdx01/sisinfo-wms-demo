@@ -11,6 +11,8 @@ import { hasPermission } from '../types';
 import { useAuth } from './AuthContext';
 import { DEMO_API_ENABLED, demoService } from '../services/api';
 import type { DemoStateResponse } from '../services/api';
+import { normalizarFila } from '../utils/wmsAnalytics';
+import type { ModoImportacion, TablaImportable } from '../utils/wmsAnalytics';
 
 export type OlaTipoSlaDemo = 'MISMO_DIA' | 'ESTANDAR' | 'PROGRAMADA';
 
@@ -258,6 +260,14 @@ interface ActionResult {
   message: string;
 }
 
+export interface ImportacionDemoResultado {
+  ok: boolean;
+  message: string;
+  exitosos: number;
+  fallidos: number;
+  errores: { fila: number; campo: string; mensaje: string }[];
+}
+
 export type ConexionDemo = 'LOCAL' | 'CONECTANDO' | 'CONECTADO' | 'ERROR';
 
 interface WmsDataContextType extends DemoState {
@@ -294,6 +304,12 @@ interface WmsDataContextType extends DemoState {
   crearDevolucion: (input: NuevaDevolucionDemo) => ActionResult;
   triarDevolucion: (id: string, decision: Exclude<DevolucionEstadoDemo, 'RECIBIDO' | 'EN_INSPECCION'>, reingresar: boolean) => ActionResult;
   eliminarDevolucion: (id: string) => ActionResult;
+
+  importarDatos: (
+    tabla: TablaImportable,
+    filas: Record<string, unknown>[],
+    modo: ModoImportacion,
+  ) => ImportacionDemoResultado;
 
   actualizarConfig: (cambios: Partial<ConfigDemo>) => void;
   resetDemo: () => void;
@@ -1725,6 +1741,291 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     return { ok: true, message: `Devolución ${id} eliminada.` };
   }, [state.devoluciones, actor, puedeGestionarDevoluciones]);
 
+  // ─── IMPORTACIÓN MASIVA ────────────────────────────────────────────────
+
+  const importarDatos = useCallback((
+    tabla: TablaImportable,
+    filas: Record<string, unknown>[],
+    modo: ModoImportacion,
+  ): ImportacionDemoResultado => {
+    const permitido =
+      tabla === 'skus' ? puedeGestionarCatalogo :
+      tabla === 'inventario' ? puedeGestionarInventario :
+      tabla === 'pedidos' ? hasPermission(actor.rol, 'pedidos:manage') :
+      tabla === 'devoluciones' ? puedeGestionarDevoluciones : false;
+
+    if (!permitido) {
+      return { ok: false, message: 'Tu rol no tiene permiso para importar en esa tabla.', exitosos: 0, fallidos: 0, errores: [] };
+    }
+    if (!Array.isArray(filas) || filas.length === 0) {
+      return { ok: false, message: 'El archivo no contiene registros.', exitosos: 0, fallidos: 0, errores: [] };
+    }
+    if (modo === 'REPLACE' && !esAdmin) {
+      return { ok: false, message: 'Solo un administrador puede reemplazar una tabla completa.', exitosos: 0, fallidos: 0, errores: [] };
+    }
+
+    const errores: ImportacionDemoResultado['errores'] = [];
+    const normalizadas: Record<string, unknown>[] = [];
+    filas.forEach((fila, indice) => {
+      const resultado = normalizarFila(tabla, fila);
+      if (resultado.value && resultado.errors.length === 0) {
+        normalizadas.push(resultado.value);
+      } else {
+        resultado.errors.forEach(error => errores.push({ fila: indice + 2, ...error }));
+      }
+    });
+
+    if (normalizadas.length === 0) {
+      return {
+        ok: false,
+        message: 'Ninguna fila pasó la validación. Revisa los campos obligatorios.',
+        exitosos: 0,
+        fallidos: filas.length,
+        errores,
+      };
+    }
+
+    const now = ahora();
+    let insertados = 0;
+    let actualizados = 0;
+    let omitidos = 0;
+    let siguiente: DemoState = state;
+
+    if (tabla === 'skus') {
+      const base = modo === 'REPLACE' ? [] : [...state.skus];
+      normalizadas.forEach(fila => {
+        const sku = String(fila.sku);
+        const indice = base.findIndex(item => item.sku === sku);
+        if (indice >= 0) {
+          if (modo === 'INSERT') { omitidos += 1; return; }
+          base[indice] = {
+            ...base[indice],
+            nombre: String(fila.nombre),
+            clase_abc: fila.clase_abc as 'A' | 'B' | 'C',
+            peso_kg: Number(fila.peso_kg ?? 0),
+            valor_unitario: Number(fila.valor_unitario ?? 0),
+            activo: Boolean(fila.activo),
+            updated_at: now,
+          };
+          actualizados += 1;
+        } else {
+          base.unshift({
+            id: `sku-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sku,
+            nombre: String(fila.nombre),
+            clase_abc: fila.clase_abc as 'A' | 'B' | 'C',
+            peso_kg: Number(fila.peso_kg ?? 0),
+            valor_unitario: Number(fila.valor_unitario ?? 0),
+            activo: Boolean(fila.activo),
+            created_at: now,
+            updated_at: now,
+          });
+          insertados += 1;
+        }
+      });
+      siguiente = { ...siguiente, skus: base };
+    }
+
+    if (tabla === 'inventario') {
+      const base = modo === 'REPLACE' ? [] : [...state.inventario];
+      const movimientos = modo === 'REPLACE' ? [] : [...state.movimientos];
+      const nuevosMovimientos: MovimientoDemo[] = [];
+      normalizadas.forEach(fila => {
+        const sku = String(fila.sku);
+        const ubicacion = String(fila.ubicacion);
+        const lote = String(fila.lote) || 'L-DEMO';
+        const indice = base.findIndex(item => item.sku === sku && item.ubicacion === ubicacion && item.lote === lote);
+        if (indice >= 0) {
+          if (modo === 'INSERT') { omitidos += 1; return; }
+          base[indice] = {
+            ...base[indice],
+            descripcion: String(fila.descripcion),
+            cantidad_disponible: Number(fila.cantidad_disponible),
+            clase_abc: fila.clase_abc as 'A' | 'B' | 'C',
+            actualizado: now,
+          };
+          actualizados += 1;
+        } else {
+          base.unshift({
+            id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sku,
+            descripcion: String(fila.descripcion),
+            ubicacion,
+            lote,
+            cantidad_disponible: Number(fila.cantidad_disponible),
+            cantidad_reservada: 0,
+            cantidad_bloqueada: 0,
+            clase_abc: fila.clase_abc as 'A' | 'B' | 'C',
+            actualizado: now,
+          });
+          insertados += 1;
+          nuevosMovimientos.push({
+            id: `MOV-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            fecha: now,
+            sku,
+            ubicacion,
+            tipo: 'ENTRADA',
+            cantidad: Number(fila.cantidad_disponible),
+            motivo: 'Importación masiva de inventario',
+            usuario: actor.usuario,
+          });
+        }
+      });
+      siguiente = {
+        ...siguiente,
+        inventario: base,
+        movimientos: [...nuevosMovimientos, ...movimientos],
+      };
+    }
+
+    if (tabla === 'pedidos') {
+      const base = modo === 'REPLACE' ? [] : [...state.pedidos];
+      const estadosValidos: PedidoEstado[] = [
+        'NUEVO', 'VALIDADO', 'EN_OLA', 'PICKING', 'PACKING', 'LISTO_DESPACHO',
+        'DESPACHADO', 'ENTREGADO', 'DEVUELTO', 'CANCELADO', 'EXCEPCION',
+      ];
+      normalizadas.forEach(fila => {
+        const idPedido = String(fila.id_pedido);
+        const indice = base.findIndex(item => item.id_pedido === idPedido);
+        const canal = state.canales.find(c =>
+          c.id === fila.canal || c.nombre.toLowerCase() === String(fila.canal).toLowerCase(),
+        );
+        const sku = state.skus.find(item => item.sku === String(fila.sku));
+        const inventarioSku = state.inventario.find(item => item.sku === String(fila.sku));
+        const cantidad = Number(fila.cantidad);
+        const prioridad = Number(fila.prioridad);
+        const sla = Number(fila.sla_horas);
+        const estado = estadosValidos.includes(fila.estado as PedidoEstado)
+          ? fila.estado as PedidoEstado
+          : 'NUEVO';
+        const metadata: Record<string, unknown> = {
+          cliente: String(fila.cliente),
+          canal_label: canal?.nombre ?? String(fila.canal),
+          sku: String(fila.sku),
+          descripcion: String(fila.descripcion),
+          ubicacion: String(fila.ubicacion) || inventarioSku?.ubicacion || 'A-01-01',
+        };
+
+        if (indice >= 0) {
+          if (modo === 'INSERT') { omitidos += 1; return; }
+          const actual = base[indice];
+          const valorUnitario = sku?.valor_unitario
+            ?? actual.valor_total / Math.max(1, actual.total_unidades);
+          base[indice] = {
+            ...actual,
+            total_unidades: cantidad,
+            prioridad,
+            sla_horas: sla,
+            estado,
+            metadata_json: metadata,
+            valor_total: cantidad * valorUnitario,
+            updated_at: now,
+          };
+          actualizados += 1;
+        } else {
+          base.unshift({
+            id: `ped-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            id_pedido: idPedido,
+            id_canal: canal?.id ?? String(fila.canal),
+            id_cliente: `CLI-${Date.now().toString().slice(-6)}`,
+            canal_pedido_id: `${String(canal?.nombre ?? fila.canal).slice(0, 3).toUpperCase()}-2026-${Date.now().toString().slice(-6)}`,
+            fecha_creacion: now,
+            fecha_promesa: new Date(Date.now() + sla * 3_600_000).toISOString(),
+            sla_horas: sla,
+            estado,
+            prioridad,
+            total_lineas: 1,
+            total_unidades: cantidad,
+            valor_total: cantidad * (sku?.valor_unitario ?? 99_900),
+            metadata_json: metadata,
+            created_at: now,
+            updated_at: now,
+          });
+          insertados += 1;
+        }
+      });
+      siguiente = { ...siguiente, pedidos: base };
+    }
+
+    if (tabla === 'devoluciones') {
+      const base = modo === 'REPLACE' ? [] : [...state.devoluciones];
+      const estadosValidos: DevolucionEstadoDemo[] = [
+        'RECIBIDO', 'EN_INSPECCION', 'REINGRESADO', 'REPROCESO', 'MERMA', 'DONACION',
+      ];
+      normalizadas.forEach(fila => {
+        const id = String(fila.id);
+        const indice = base.findIndex(item => item.id === id);
+        const estado = estadosValidos.includes(fila.estado as DevolucionEstadoDemo)
+          ? fila.estado as DevolucionEstadoDemo
+          : 'RECIBIDO';
+        const datos = {
+          pedido_id: String(fila.pedido_id),
+          cliente: String(fila.cliente),
+          sku: String(fila.sku),
+          descripcion: String(fila.descripcion),
+          cantidad: Number(fila.cantidad),
+          motivo: String(fila.motivo),
+          estado,
+          reingresada: Number(fila.reingresada ?? 0),
+        };
+        if (indice >= 0) {
+          if (modo === 'INSERT') { omitidos += 1; return; }
+          base[indice] = { ...base[indice], ...datos };
+          actualizados += 1;
+        } else {
+          base.unshift({ id, ...datos, fecha: now });
+          insertados += 1;
+        }
+      });
+      siguiente = { ...siguiente, devoluciones: base };
+    }
+
+    const exitosos = insertados + actualizados;
+    const fallidos = errores.length + omitidos;
+    const etiquetas: Record<TablaImportable, string> = {
+      pedidos: 'pedidos',
+      skus: 'SKUs',
+      inventario: 'inventario',
+      devoluciones: 'devoluciones',
+    };
+
+    if (exitosos === 0) {
+      return {
+        ok: false,
+        message: `No se importó ningún registro. ${omitidos} clave(s) ya existían; usa el modo Insertar/Actualizar.`,
+        exitosos,
+        fallidos,
+        errores,
+      };
+    }
+
+    const cambios: Partial<DemoState> =
+      tabla === 'skus' ? { skus: siguiente.skus } :
+      tabla === 'inventario' ? { inventario: siguiente.inventario, movimientos: siguiente.movimientos } :
+      tabla === 'pedidos' ? { pedidos: siguiente.pedidos } :
+      { devoluciones: siguiente.devoluciones };
+
+    ejecutarAccion(`IMPORTAR_${tabla.toUpperCase()}`, prev => agregarEvento(
+      { ...prev, ...cambios } as DemoState,
+      actor,
+      'Importación masiva',
+      `${exitosos} registro(s) en ${etiquetas[tabla]} (${modo}). ${omitidos} omitido(s) por clave existente.`,
+      'SUCCESS',
+    ));
+
+    return {
+      ok: true,
+      message: `${exitosos} registro(s) importados en ${etiquetas[tabla]}.`
+        + (omitidos > 0 ? ` ${omitidos} omitido(s).` : '')
+        + (errores.length > 0 ? ` ${errores.length} fila(s) con errores.` : ''),
+      exitosos,
+      fallidos,
+      errores,
+    };
+  }, [
+    state, actor, esAdmin, puedeGestionarCatalogo, puedeGestionarInventario, puedeGestionarDevoluciones,
+  ]);
+
   // ─── CONFIGURACIÓN ─────────────────────────────────────────────────────
 
   const actualizarConfig = useCallback((cambios: Partial<ConfigDemo>) => {
@@ -1782,6 +2083,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     crearDevolucion,
     triarDevolucion,
     eliminarDevolucion,
+    importarDatos,
     actualizarConfig,
     resetDemo,
   }), [
@@ -1790,7 +2092,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     crearSKU, actualizarSKU, eliminarSKU, crearCanal, actualizarCanal, eliminarCanal,
     crearTransportadora, actualizarTransportadora, eliminarTransportadora,
     crearInventario, ajustarInventario, eliminarInventario,
-    crearDevolucion, triarDevolucion, eliminarDevolucion, actualizarConfig, resetDemo,
+    crearDevolucion, triarDevolucion, eliminarDevolucion, importarDatos, actualizarConfig, resetDemo,
   ]);
 
   return <WmsDataContext.Provider value={value}>{children}</WmsDataContext.Provider>;

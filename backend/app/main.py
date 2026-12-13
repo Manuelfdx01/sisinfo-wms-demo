@@ -92,6 +92,10 @@ ACTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "CREAR_DEVOLUCION": (("devoluciones:manage",), ("devoluciones", "eventos")),
     "TRIAR_DEVOLUCION": (("devoluciones:manage",), ("devoluciones", "inventario", "movimientos", "eventos")),
     "ELIMINAR_DEVOLUCION": (("devoluciones:manage",), ("devoluciones", "eventos")),
+    "IMPORTAR_PEDIDOS": (("pedidos:manage",), ("pedidos", "eventos")),
+    "IMPORTAR_SKUS": (("skus:manage",), ("skus", "eventos")),
+    "IMPORTAR_INVENTARIO": (("inventario:manage",), ("inventario", "movimientos", "eventos")),
+    "IMPORTAR_DEVOLUCIONES": (("devoluciones:manage",), ("devoluciones", "eventos")),
     "ACTUALIZAR_CONFIG": (("config:manage",), ("config", "eventos")),
     "ACTUALIZAR_REGLAS": (("reglas_calidad:manage",), ("config", "eventos")),
     "RESET_DEMO": (("olas:manage",), (

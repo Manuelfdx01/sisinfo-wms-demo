@@ -4,25 +4,28 @@
 // Sección 9.5 (Process Mining), Sección 14 (KPIs)
 // ============================================================================
 
-import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useMemo, useState } from 'react';
 import {
-  BarChart3, Zap, TrendingUp, TrendingDown, Target, AlertTriangle,
-  RotateCcw, Search, Filter, Download, RefreshCw, Clock, Package,
-  Truck, Warehouse, Users, Activity, GitBranch, Eye, Settings,
+  BarChart3, Zap, TrendingUp, Target, AlertTriangle,
+  RotateCcw, Search, Download, RefreshCw, Clock, Package,
+  Truck, Users, Activity, GitBranch,
   ShoppingCart
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import {
-  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
+  LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
-  AreaChart, Area, ScatterChart, Scatter, XAxis as ScatterXAxis, YAxis as ScatterYAxis
+  AreaChart, Area
 } from 'recharts';
-import { analyticsService } from '../services/api';
+import { toast } from 'react-hot-toast';
 import { useWmsData } from '../context/WmsDataContext';
-import type { KPISnapshot, KPIHistorico, AnalisisCuelloBotella, SimulacionTOCResultado, EventoProceso, UtilizacionRecurso } from '../types';
+import {
+  construirKpis, construirHistorico, construirCuellos, construirRecursos,
+  construirEventosProceso, construirReporteEjecutivo, construirReportePorTipo,
+  type TipoReporte,
+} from '../utils/wmsAnalytics';
+import { buildDataExport, downloadBlob, errorMessage } from '../utils/dataExchange';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
@@ -33,7 +36,8 @@ export function Analytics() {
   const [timeRange, setTimeRange] = useState<'24h' | '7d' | '30d' | '90d'>('7d');
   const [selectedProceso, setSelectedProceso] = useState<'PEDIDO' | 'OLA' | 'PICKING_TAREA' | 'PACKING_TAREA' | 'DEVOLUCION'>('PEDIDO');
 
-  const { pedidos: pedidosFlujo, picking, packing, eventos } = useWmsData();
+  const wms = useWmsData();
+  const { pedidos: pedidosFlujo, picking, packing, eventos } = wms;
   const pickingCompletadas = picking.filter(t => t.estado === 'COMPLETADA').length;
   const packingCompletadas = packing.filter(t => t.estado === 'COMPLETADA').length;
   const pedidosDespachados = pedidosFlujo.filter(p => p.estado === 'DESPACHADO').length;
@@ -41,51 +45,34 @@ export function Analytics() {
     ['EN_OLA', 'PICKING', 'PACKING'].includes(p.estado),
   ).length;
 
-  const { data: kpisData } = useQuery({
-    queryKey: ['analytics', 'kpis', timeRange],
-    queryFn: () => analyticsService.getKPIsHistoricos(timeRange === '24h' ? 1 : timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90),
-  });
+  const dias = timeRange === '24h' ? 1 : timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
+  const kpis = useMemo(() => construirKpis(wms), [wms]);
+  const historico = useMemo(() => construirHistorico(kpis, dias), [kpis, dias]);
+  const cuellos = useMemo(() => construirCuellos(wms, kpis), [wms, kpis]);
+  const recursos = useMemo(() => construirRecursos(wms), [wms]);
+  const eventosProceso = useMemo(() => construirEventosProceso(wms), [wms]);
 
-  const { data: cuellosData } = useQuery({
-    queryKey: ['analytics', 'cuellos'],
-    queryFn: () => analyticsService.getCuellosBotella(),
-  });
+  const [exportando, setExportando] = useState(false);
 
-  const { data: tocData } = useQuery({
-    queryKey: ['analytics', 'toc'],
-    queryFn: () => analyticsService.getSimulacionTOC(),
-  });
-
-  const { data: recursosData } = useQuery({
-    queryKey: ['analytics', 'recursos'],
-    queryFn: () => analyticsService.getUtilizacionRecursos(),
-  });
-
-  const { data: pmData } = useQuery({
-    queryKey: ['analytics', 'process-mining', selectedProceso, timeRange],
-    queryFn: () => analyticsService.getProcessMining({
-      tipo_proceso: selectedProceso,
-      fecha_desde: timeRange === '24h' ? new Date(Date.now() - 24*3600*1000).toISOString() : undefined,
-    }),
-    enabled: ['PEDIDO', 'OLA', 'PICKING_TAREA', 'PACKING_TAREA', 'DEVOLUCION'].includes(selectedProceso),
-  });
-
-  const { data: variantsData } = useQuery({
-    queryKey: ['analytics', 'variants', selectedProceso],
-    queryFn: () => analyticsService.getVariantAnalysis(selectedProceso),
-  });
-
-  const kpisActuales = useQuery({
-    queryKey: ['analytics', 'kpis-actuales'],
-    queryFn: () => analyticsService.getKPIsActuales(),
-  });
+  const exportarReporte = async () => {
+    setExportando(true);
+    try {
+      const { blob, extension } = await buildDataExport('XLSX', construirReporteEjecutivo(wms));
+      downloadBlob(blob, `analitica_wms_${new Date().toISOString().slice(0, 10)}.${extension}`);
+      toast.success('Reporte de analítica generado con los datos actuales.');
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setExportando(false);
+    }
+  };
 
   const views = [
     { id: 'kpis', label: 'KPIs Ejecutivos', icon: BarChart3, desc: 'Cuadrilátero del Diablo + métricas clave' },
     { id: 'toc', label: 'Simulación TOC', icon: Zap, desc: 'Teoría de Restricciones - 5 pasos' },
     { id: 'cuellos', label: 'Cuellos de Botella', icon: AlertTriangle, desc: 'Análisis restricciones en tiempo real' },
     { id: 'process-mining', label: 'Process Mining', icon: GitBranch, desc: 'Análisis de variantes y conformidad' },
-    { id: 'reportes', label: 'Reportes', icon: Download, desc: 'Generar y programar reportes automáticos' },
+    { id: 'reportes', label: 'Reportes', icon: Download, desc: 'Generar reportes con los datos actuales' },
   ];
 
   return (
@@ -103,8 +90,8 @@ export function Analytics() {
             <option value="30d">30 días</option>
             <option value="90d">90 días</option>
           </select>
-          <button className="btn btn-secondary btn-sm"><RefreshCw className="w-4 h-4" /> Actualizar</button>
-          <button className="btn btn-primary btn-sm"><Download className="w-4 h-4" /> Exportar Reporte</button>
+          <button onClick={() => void wms.sincronizarAhora()} className="btn btn-secondary btn-sm"><RefreshCw className="w-4 h-4" /> Actualizar</button>
+          <button onClick={() => void exportarReporte()} disabled={exportando} className="btn btn-primary btn-sm"><Download className="w-4 h-4" /> {exportando ? 'Generando...' : 'Exportar Reporte'}</button>
         </div>
       </div>
 
@@ -160,16 +147,16 @@ export function Analytics() {
         </div>
 
         <div className="card-body p-0">
-          {view === 'kpis' && <KPIsView kpis={kpisActuales.data} historico={kpisData || []} />}
-          {view === 'toc' && <TOCView tocData={tocData || []} />}
-          {view === 'cuellos' && <CuellosView cuellos={cuellosData || []} recursos={recursosData || []} />}
+          {view === 'kpis' && <KPIsView kpis={kpis} historico={historico} />}
+          {view === 'toc' && <TOCView tocData={[]} />}
+          {view === 'cuellos' && <CuellosView cuellos={cuellos} recursos={recursos} />}
           {view === 'process-mining' && <ProcessMiningView
-            eventos={pmData || []}
-            variantes={variantsData || []}
+            eventos={eventosProceso}
+            variantes={[]}
             selectedProceso={selectedProceso}
             onProcesoChange={setSelectedProceso}
           />}
-          {view === 'reportes' && <ReportesView />}
+          {view === 'reportes' && <ReportesView state={wms} />}
         </div>
       </div>
     </div>
@@ -180,7 +167,13 @@ export function Analytics() {
 // VISTA KPIs - Cuadrilátero del Diablo
 // ============================================================================
 function KPIsView({ kpis, historico }: any) {
-  if (!kpis) return <div className="p-8 text-center"><div className="animate-spin text-primary-600">Cargando KPIs...</div></div>;
+  if (!kpis) {
+    return (
+      <div className="p-8 text-center text-gray-500">
+        No hay datos de KPIs disponibles. Verifica que existan pedidos y tareas en el estado compartido.
+      </div>
+    );
+  }
 
   const cuadrilatero = [
     { dimension: 'Tiempo', metricas: [
@@ -668,24 +661,49 @@ function ProcessMiningView({ eventos, variantes, selectedProceso, onProcesoChang
 // ============================================================================
 // VISTA REPORTES
 // ============================================================================
-function ReportesView() {
-  const reportes = [
-    { id: 'kpis_diarios', nombre: 'KPIs Diarios Ejecutivos', tipo: 'KPIS_DIARIOS', freq: 'DIARIO', formato: 'PDF', dest: ['Gerencia', 'Coordinadores'] },
-    { id: 'cuello_botella', nombre: 'Análisis Cuellos Botella', tipo: 'CUERLO_BOTELLA', freq: 'SEMANAL', formato: 'XLSX', dest: ['Analista', 'Coordinador Olás'] },
-    { id: 'productividad', nombre: 'Productividad por Recurso', tipo: 'PRODUCTIVIDAD', freq: 'DIARIO', formato: 'CSV', dest: ['Coordinadores', 'RRHH'] },
-    { id: 'calidad', nombre: 'Reporte Calidad Pedido Perfecto', tipo: 'CALIDAD', freq: 'SEMANAL', formato: 'PDF', dest: ['Calidad', 'Gerencia'] },
-    { id: 'inventario', nombre: 'Exactitud Inventario + Quiebres', tipo: 'INVENTARIO', freq: 'DIARIO', formato: 'XLSX', dest: ['Almacén', 'Compras'] },
-    { id: 'devoluciones', nombre: 'KPIs Logística Inversa', tipo: 'DEVOLUCIONES', freq: 'SEMANAL', formato: 'PDF', dest: ['Devoluciones', 'Atención Cliente'] },
+function ReportesView({ state }: any) {
+  const [tipo, setTipo] = useState<TipoReporte>('KPIS_DIARIOS');
+  const [formato, setFormato] = useState<'XLSX' | 'CSV' | 'JSON'>('XLSX');
+  const [generando, setGenerando] = useState<string | null>(null);
+
+  const reportes: Array<{
+    id: string;
+    nombre: string;
+    tipo: TipoReporte;
+    freq: string;
+    formato: 'XLSX' | 'CSV' | 'JSON';
+    dest: string[];
+  }> = [
+    { id: 'kpis_diarios', nombre: 'KPIs Diarios Ejecutivos', tipo: 'KPIS_DIARIOS', freq: 'Diario', formato: 'XLSX', dest: ['Gerencia', 'Coordinadores'] },
+    { id: 'cuello_botella', nombre: 'Análisis de Cuellos de Botella', tipo: 'CUELLO_BOTELLA', freq: 'Semanal', formato: 'XLSX', dest: ['Analista', 'Coordinador de Olas'] },
+    { id: 'productividad', nombre: 'Productividad por Recurso', tipo: 'PRODUCTIVIDAD', freq: 'Diario', formato: 'CSV', dest: ['Coordinadores', 'Talento Humano'] },
+    { id: 'calidad', nombre: 'Calidad y Pedido Perfecto', tipo: 'CALIDAD', freq: 'Semanal', formato: 'XLSX', dest: ['Calidad', 'Gerencia'] },
+    { id: 'inventario', nombre: 'Inventario y Movimientos', tipo: 'INVENTARIO', freq: 'Diario', formato: 'XLSX', dest: ['Almacén', 'Compras'] },
+    { id: 'devoluciones', nombre: 'KPIs de Logística Inversa', tipo: 'DEVOLUCIONES', freq: 'Semanal', formato: 'CSV', dest: ['Devoluciones', 'Atención al Cliente'] },
   ];
+
+  const generar = async (tipoReporte: TipoReporte, formatoSalida: 'XLSX' | 'CSV' | 'JSON', etiqueta: string) => {
+    setGenerando(etiqueta);
+    try {
+      const datasets = construirReportePorTipo(state, tipoReporte);
+      const { blob, extension } = await buildDataExport(formatoSalida, datasets);
+      downloadBlob(blob, `${etiqueta}_${new Date().toISOString().slice(0, 10)}.${extension}`);
+      toast.success(`Reporte generado en archivo ${extension.toUpperCase()}.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setGenerando(null);
+    }
+  };
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="font-semibold text-gray-900">Reportes Configurados</h3>
-          <p className="text-sm text-gray-500">Generación automática y distribución programada</p>
+          <p className="text-sm text-gray-500">Generación local con los datos compartidos del WMS</p>
         </div>
-        <button className="btn btn-primary"><Download className="w-4 h-4" /> Nuevo Reporte</button>
+        <span className="badge bg-primary-100 text-primary-700">Sin dependencia de servicios externos</span>
       </div>
 
       <div className="card overflow-hidden">
@@ -694,31 +712,29 @@ function ReportesView() {
             <thead>
               <tr>
                 <th>Reporte</th>
-                <th>Tipo</th>
-                <th>Frecuencia</th>
+                <th>Frecuencia sugerida</th>
                 <th>Formato</th>
                 <th>Destinatarios</th>
-                <th>Última Ejecución</th>
-                <th>Estado</th>
-                <th>Acciones</th>
+                <th className="text-center">Acción</th>
               </tr>
             </thead>
             <tbody>
               {reportes.map(r => (
                 <tr key={r.id}>
                   <td className="font-medium">{r.nombre}</td>
-                  <td><span className="badge bg-gray-100 text-gray-700">{r.tipo}</span></td>
                   <td><span className="badge bg-blue-100 text-blue-700">{r.freq}</span></td>
                   <td><code className="text-sm bg-gray-100 px-2 py-0.5 rounded">{r.formato}</code></td>
                   <td className="text-sm">{r.dest.join(', ')}</td>
-                  <td className="text-sm text-gray-500">Hace 2h</td>
-                  <td><span className="badge bg-success-100 text-success-700">OK</span></td>
-                  <td>
-                    <div className="flex items-center gap-1">
-                      <button className="p-1 text-gray-500 hover:text-gray-700" title="Ejecutar ahora"><Download className="w-4 h-4" /></button>
-                      <button className="p-1 text-gray-500 hover:text-gray-700" title="Editar"><Settings className="w-4 h-4" /></button>
-                      <button className="p-1 text-gray-500 hover:text-gray-700" title="Ver historial"><Eye className="w-4 h-4" /></button>
-                    </div>
+                  <td className="text-center">
+                    <button
+                      onClick={() => void generar(r.tipo, r.formato, r.id)}
+                      disabled={generando === r.id}
+                      className="btn btn-secondary btn-sm"
+                      title={`Generar ${r.nombre}`}
+                    >
+                      <Download className="w-4 h-4" />
+                      {generando === r.id ? 'Generando...' : 'Generar'}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -731,48 +747,52 @@ function ReportesView() {
       <div className="card">
         <div className="card-header"><h3 className="font-semibold">Generar Reporte Ad-hoc</h3></div>
         <div className="card-body">
-          <form className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="mb-4 rounded-lg border border-primary-200 bg-primary-50 p-3 text-sm text-primary-800">
+            El reporte se descarga con el estado actual de pedidos, picking, packing, inventario y devoluciones.
+            El envío por correo y la programación automática son evolución futura de esta demo.
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <label className="label">Tipo de Reporte</label>
-              <select className="input">
-                <option>KPIs Ejecutivos</option>
-                <option>Cuellos de Botella</option>
-                <option>Productividad</option>
-                <option>Calidad</option>
-                <option>Inventario</option>
-                <option>Devoluciones</option>
-                <option>Personalizado</option>
+              <label className="label" htmlFor="reporte-tipo">Tipo de Reporte</label>
+              <select
+                id="reporte-tipo"
+                className="input"
+                value={tipo}
+                onChange={(e) => setTipo(e.target.value as TipoReporte)}
+              >
+                <option value="KPIS_DIARIOS">KPIs Ejecutivos</option>
+                <option value="CUELLO_BOTELLA">Cuellos de Botella</option>
+                <option value="PRODUCTIVIDAD">Productividad</option>
+                <option value="CALIDAD">Calidad y Devoluciones</option>
+                <option value="INVENTARIO">Inventario y Movimientos</option>
+                <option value="DEVOLUCIONES">Devoluciones</option>
+                <option value="PERSONALIZADO">Reporte ejecutivo completo</option>
               </select>
             </div>
             <div>
-              <label className="label">Formato</label>
-              <select className="input">
-                <option>PDF</option>
-                <option>XLSX</option>
-                <option>CSV</option>
-                <option>JSON</option>
+              <label className="label" htmlFor="reporte-formato">Formato</label>
+              <select
+                id="reporte-formato"
+                className="input"
+                value={formato}
+                onChange={(e) => setFormato(e.target.value as 'XLSX' | 'CSV' | 'JSON')}
+              >
+                <option value="XLSX">Excel (XLSX)</option>
+                <option value="CSV">CSV</option>
+                <option value="JSON">JSON</option>
               </select>
             </div>
-            <div>
-              <label className="label">Rango Fechas</label>
-              <select className="input">
-                <option>Hoy</option>
-                <option>Ayer</option>
-                <option>Últimos 7 días</option>
-                <option>Últimos 30 días</option>
-                <option>Mes actual</option>
-                <option>Personalizado</option>
-              </select>
+            <div className="flex items-end">
+              <button
+                onClick={() => void generar(tipo, formato, `reporte_${tipo.toLowerCase()}`)}
+                disabled={generando !== null}
+                className="btn btn-primary w-full"
+              >
+                <Download className="w-4 h-4" />
+                {generando ? 'Generando...' : 'Generar Reporte'}
+              </button>
             </div>
-            <div>
-              <label className="label">Destinatarios</label>
-              <input type="text" className="input" placeholder="email1@empresa.com, email2@empresa.com" />
-            </div>
-            <div className="md:col-span-4 flex justify-end gap-3">
-              <button type="button" className="btn btn-secondary">Vista Previa</button>
-              <button type="submit" className="btn btn-primary"><Download className="w-4 h-4" /> Generar y Enviar</button>
-            </div>
-          </form>
+          </div>
         </div>
       </div>
     </div>

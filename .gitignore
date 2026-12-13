@@ -192,3 +192,5 @@ site/
 *.opensdf
 *.vcxproj.filters
 *.vcxproj.user
+.neon
+node_modules/

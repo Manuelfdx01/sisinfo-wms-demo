@@ -7,11 +7,11 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import type { AuthState, UserRole, Usuario } from '../types';
 import { hasPermission, getRoleDisplayName } from '../types';
-import { authService } from '../services/api';
+import { authService, DEMO_API_ENABLED } from '../services/api';
 
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;
-  loginAsDemo: (email: string) => boolean;
+  loginAsDemo: (email: string) => Promise<boolean>;
   logout: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
   hasAnyPermission: (permissions: string[]) => boolean;
@@ -191,8 +191,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     setState(prev => ({ ...prev, isLoading: true }));
-    
-    // 1. Intentar autenticación MOCK local (usuarios demo + creados desde administración)
+
+    // 0. Con VITE_API_URL se intenta primero la autenticación real.
+    // Los errores HTTP (401/403) no se ocultan con un fallback local.
+    if (DEMO_API_ENABLED) {
+      try {
+        const response = await authService.login({ email, password });
+        const { access_token, refresh_token } = response;
+        localStorage.setItem('access_token', access_token);
+        localStorage.setItem('refresh_token', refresh_token);
+        const user = await authService.me();
+        localStorage.setItem('user', JSON.stringify(user));
+        setState({ user, access_token, refresh_token, isAuthenticated: true, isLoading: false });
+        return;
+      } catch (error: any) {
+        if (error.response) {
+          setState(prev => ({ ...prev, isLoading: false }));
+          throw error;
+        }
+        // Solo una indisponibilidad de red permite continuar en modo local.
+      }
+    }
+
+    // 1. Autenticación MOCK local (fallback demo sin API)
     const demoEntry = resolverUsuarioDemo(email);
     if (demoEntry && demoEntry.password === password) {
       const { access_token, refresh_token } = generateMockTokens();
@@ -240,7 +261,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Cambio rápido de rol para la demo:
   // conserva el estado del WMS para que los cambios de un rol
   // sigan siendo visibles al entrar con otro.
-  const loginAsDemo = useCallback((email: string): boolean => {
+  const loginAsDemo = useCallback(async (email: string): Promise<boolean> => {
+    if (DEMO_API_ENABLED) {
+      try {
+        await login(email, 'demo123');
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     const demoEntry = resolverUsuarioDemo(email);
     if (!demoEntry) return false;
 
@@ -259,7 +289,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading: false,
     });
     return true;
-  }, []);
+  }, [login]);
 
   const logout = useCallback(async () => {
     try {

@@ -4,10 +4,13 @@
 // Packer empaca -> Coordinador despacha. Todo queda en una bitácora común.
 // ============================================================================
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
+import { toast } from 'react-hot-toast';
 import type { Pedido, PedidoEstado, UserRole, Usuario, UbicacionZona } from '../types';
 import { hasPermission } from '../types';
 import { useAuth } from './AuthContext';
+import { DEMO_API_ENABLED, demoService } from '../services/api';
+import type { DemoStateResponse } from '../services/api';
 
 export type OlaTipoSlaDemo = 'MISMO_DIA' | 'ESTANDAR' | 'PROGRAMADA';
 
@@ -255,7 +258,11 @@ interface ActionResult {
   message: string;
 }
 
+export type ConexionDemo = 'LOCAL' | 'CONECTANDO' | 'CONECTADO' | 'ERROR';
+
 interface WmsDataContextType extends DemoState {
+  conexion: ConexionDemo;
+  sincronizarAhora: () => Promise<void>;
   crearOla: (pedidoIds: string[], tipoSla?: OlaTipoSlaDemo) => ActionResult;
   iniciarPicking: (tareaId: string) => void;
   completarPicking: (tareaId: string) => void;
@@ -767,6 +774,92 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     }
   }, [state]);
 
+  // ─── SINCRONIZACIÓN CON API / POSTGRESQL ────────────────────────────────
+  const [conexion, setConexion] = useState<ConexionDemo>(DEMO_API_ENABLED ? 'CONECTANDO' : 'LOCAL');
+  const stateRef = useRef(state);
+  const revisionRef = useRef(0);
+  const pendingRef = useRef(0);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const adoptarRespuesta = useCallback((respuesta: DemoStateResponse<DemoState>) => {
+    if (!respuesta.state) return;
+    revisionRef.current = respuesta.revision;
+    stateRef.current = respuesta.state;
+    setState(respuesta.state);
+  }, []);
+
+  const cargarRemoto = useCallback(async () => {
+    if (!DEMO_API_ENABLED || !user || pendingRef.current > 0) return;
+    try {
+      const respuesta = await demoService.getState<DemoState>();
+      if (respuesta.state) {
+        adoptarRespuesta(respuesta);
+        setConexion('CONECTADO');
+      } else if (user.rol === 'ADMIN_WMS' || user.rol === 'ADMIN_SISTEMA') {
+        // El primer admin comparte la semilla local ya conocida por la demo.
+        const inicial = await demoService.bootstrap<DemoState>(stateRef.current);
+        adoptarRespuesta(inicial);
+        setConexion('CONECTADO');
+        toast.success('Datos demo inicializados en PostgreSQL.');
+      } else {
+        setConexion('ERROR');
+      }
+    } catch {
+      setConexion('ERROR');
+    }
+  }, [user, adoptarRespuesta]);
+
+  useEffect(() => {
+    if (!DEMO_API_ENABLED || !user) {
+      setConexion('LOCAL');
+      return;
+    }
+    revisionRef.current = 0;
+    setConexion('CONECTANDO');
+    void cargarRemoto();
+    const intervalo = window.setInterval(() => void cargarRemoto(), 5000);
+    return () => window.clearInterval(intervalo);
+  }, [user?.id_usuario, cargarRemoto]);
+
+  const ejecutarAccion = useCallback((
+    action: string,
+    updater: (prev: DemoState) => DemoState,
+  ) => {
+    const next = updater(stateRef.current);
+    if (next === stateRef.current) return;
+    stateRef.current = next;
+    setState(next);
+
+    if (!DEMO_API_ENABLED || revisionRef.current === 0) return;
+
+    pendingRef.current += 1;
+    queueRef.current = queueRef.current.then(async () => {
+      try {
+        const respuesta = await demoService.action<DemoState>(action, next, revisionRef.current);
+        revisionRef.current = respuesta.revision;
+        // Si hay acciones más recientes en cola, no pisar su estado optimista.
+        if (pendingRef.current <= 1 || respuesta.conflict) {
+          adoptarRespuesta(respuesta);
+        }
+        if (respuesta.conflict) {
+          toast.error(respuesta.message ?? 'Hay una versión más reciente; repite la acción.');
+        } else {
+          setConexion('CONECTADO');
+        }
+      } catch (error: any) {
+        setConexion('ERROR');
+        const detail = error.response?.data?.detail;
+        toast.error(typeof detail === 'string' ? detail : 'No se pudo guardar en la API. Revisa la conexión.');
+      } finally {
+        pendingRef.current = Math.max(0, pendingRef.current - 1);
+      }
+    });
+  }, [adoptarRespuesta]);
+
   const esAdmin = actor.rol === 'ADMIN_WMS' || actor.rol === 'ADMIN_SISTEMA';
   const puede = (permiso: string) => hasPermission(actor.rol, permiso);
   const puedeGestionarUsuarios = puede('usuarios:manage');
@@ -788,7 +881,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
 
     const olaId = `OLA-2026-${String(Date.now()).slice(-6)}`;
 
-    setState(prev => {
+    ejecutarAccion('CREAR_OLA', prev => {
       const elegidos = prev.pedidos.filter(p => ids.includes(p.id_pedido) && (p.estado === 'NUEVO' || p.estado === 'VALIDADO'));
       if (elegidos.length === 0) return prev;
 
@@ -845,7 +938,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
 
   const iniciarPicking = useCallback((tareaId: string) => {
     if (!puede('picking:execute')) return;
-    setState(prev => {
+    ejecutarAccion('INICIAR_PICKING', prev => {
       const tarea = prev.picking.find(t => t.id === tareaId);
       if (!tarea || tarea.estado === 'COMPLETADA') return prev;
 
@@ -876,7 +969,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
 
   const completarPicking = useCallback((tareaId: string) => {
     if (!puede('picking:execute')) return;
-    setState(prev => {
+    ejecutarAccion('COMPLETAR_PICKING', prev => {
       const tarea = prev.picking.find(t => t.id === tareaId);
       if (!tarea || tarea.estado === 'COMPLETADA') return prev;
 
@@ -925,7 +1018,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
 
   const completarPacking = useCallback((tareaId: string) => {
     if (!puede('packing:execute')) return;
-    setState(prev => {
+    ejecutarAccion('COMPLETAR_PACKING', prev => {
       const tarea = prev.packing.find(t => t.id === tareaId);
       if (!tarea || tarea.estado === 'COMPLETADA') return prev;
 
@@ -964,7 +1057,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
 
     const manifiestoId = `MAN-2026-${String(Date.now()).slice(-6)}`;
 
-    setState(prev => {
+    ejecutarAccion('CREAR_MANIFIESTO', prev => {
       const seleccion = prev.pedidos.filter(p => p.estado === 'LISTO_DESPACHO');
       if (seleccion.length === 0) return prev;
 
@@ -1010,7 +1103,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       return { ok: false, message: 'No se puede cancelar los pedidos seleccionados.' };
     }
 
-    setState(prev => {
+    ejecutarAccion('CANCELAR_PEDIDOS', prev => {
       const afectados = prev.pedidos.filter(p =>
         pedidoIds.includes(p.id_pedido) && !['DESPACHADO', 'ENTREGADO', 'CANCELADO'].includes(p.estado),
       );
@@ -1072,7 +1165,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       updated_at: now,
     };
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('CREAR_PEDIDO', prev => agregarEvento(
       { ...prev, pedidos: [nuevo, ...prev.pedidos] },
       actor,
       'Pedido creado',
@@ -1116,7 +1209,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       updated_at: now,
     };
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('CREAR_USUARIO', prev => agregarEvento(
       { ...prev, usuarios: [nuevo, ...prev.usuarios] },
       actor,
       'Usuario creado',
@@ -1154,9 +1247,11 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (cambios.rol !== undefined) patch.rol = cambios.rol;
     if (cambios.zona_asignada !== undefined) patch.zona_asignada = cambios.zona_asignada;
     if (cambios.activo !== undefined) patch.activo = cambios.activo;
-    if (cambios.password !== undefined) patch.password_demo = cambios.password.trim() || 'demo123';
+    if (cambios.password !== undefined && cambios.password.trim()) {
+      patch.password_demo = cambios.password.trim();
+    }
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('ACTUALIZAR_USUARIO', prev => agregarEvento(
       {
         ...prev,
         usuarios: prev.usuarios.map(u => u.id === id ? { ...u, ...patch } : u),
@@ -1186,7 +1281,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('ELIMINAR_USUARIO', prev => agregarEvento(
       { ...prev, usuarios: prev.usuarios.filter(u => u.id !== id) },
       actor,
       'Usuario eliminado',
@@ -1220,7 +1315,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       updated_at: now,
     };
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('CREAR_SKU', prev => agregarEvento(
       { ...prev, skus: [nuevo, ...prev.skus] },
       actor,
       'SKU creado',
@@ -1248,7 +1343,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (cambios.valor_unitario !== undefined) patch.valor_unitario = Math.max(0, cambios.valor_unitario);
     if (cambios.activo !== undefined) patch.activo = cambios.activo;
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('ACTUALIZAR_SKU', prev => agregarEvento(
       { ...prev, skus: prev.skus.map(s => s.id === id ? { ...s, ...patch } : s) },
       actor,
       'SKU actualizado',
@@ -1265,7 +1360,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (state.inventario.some(i => i.sku === objetivo.sku)) {
       return { ok: false, message: 'El SKU tiene inventario asociado. Elimina primero sus registros de stock.' };
     }
-    setState(prev => agregarEvento(
+    ejecutarAccion('ELIMINAR_SKU', prev => agregarEvento(
       { ...prev, skus: prev.skus.filter(s => s.id !== id) },
       actor,
       'SKU eliminado',
@@ -1292,7 +1387,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       created_at: now,
       updated_at: now,
     };
-    setState(prev => agregarEvento(
+    ejecutarAccion('CREAR_CANAL', prev => agregarEvento(
       { ...prev, canales: [nuevo, ...prev.canales] },
       actor,
       'Canal creado',
@@ -1310,7 +1405,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (cambios.nombre !== undefined) patch.nombre = cambios.nombre.trim();
     if (cambios.tipo !== undefined) patch.tipo = cambios.tipo;
     if (cambios.activo !== undefined) patch.activo = cambios.activo;
-    setState(prev => agregarEvento(
+    ejecutarAccion('ACTUALIZAR_CANAL', prev => agregarEvento(
       { ...prev, canales: prev.canales.map(c => c.id === id ? { ...c, ...patch } : c) },
       actor,
       'Canal actualizado',
@@ -1324,7 +1419,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (!puedeGestionarCanales) return { ok: false, message: 'Tu rol no puede eliminar canales.' };
     const objetivo = state.canales.find(c => c.id === id);
     if (!objetivo) return { ok: false, message: 'Canal no encontrado.' };
-    setState(prev => agregarEvento(
+    ejecutarAccion('ELIMINAR_CANAL', prev => agregarEvento(
       { ...prev, canales: prev.canales.filter(c => c.id !== id) },
       actor,
       'Canal eliminado',
@@ -1351,7 +1446,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       created_at: now,
       updated_at: now,
     };
-    setState(prev => agregarEvento(
+    ejecutarAccion('CREAR_TRANSPORTADORA', prev => agregarEvento(
       { ...prev, transportadoras: [nueva, ...prev.transportadoras] },
       actor,
       'Transportadora creada',
@@ -1369,7 +1464,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (cambios.nombre !== undefined) patch.nombre = cambios.nombre.trim();
     if (cambios.servicios !== undefined) patch.servicios = cambios.servicios;
     if (cambios.activo !== undefined) patch.activo = cambios.activo;
-    setState(prev => agregarEvento(
+    ejecutarAccion('ACTUALIZAR_TRANSPORTADORA', prev => agregarEvento(
       { ...prev, transportadoras: prev.transportadoras.map(t => t.id === id ? { ...t, ...patch } : t) },
       actor,
       'Transportadora actualizada',
@@ -1386,7 +1481,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (state.manifiestos.some(m => m.transportadora === objetivo.nombre)) {
       return { ok: false, message: 'La transportadora tiene manifiestos asociados.' };
     }
-    setState(prev => agregarEvento(
+    ejecutarAccion('ELIMINAR_TRANSPORTADORA', prev => agregarEvento(
       { ...prev, transportadoras: prev.transportadoras.filter(t => t.id !== id) },
       actor,
       'Transportadora eliminada',
@@ -1431,7 +1526,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       usuario: actor.usuario,
     };
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('CREAR_INVENTARIO', prev => agregarEvento(
       { ...prev, inventario: [nuevo, ...prev.inventario], movimientos: [movimiento, ...prev.movimientos] },
       actor,
       'Inventario creado',
@@ -1459,7 +1554,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       usuario: actor.usuario,
     };
 
-    setState(prev => agregarEvento(
+    ejecutarAccion('AJUSTAR_INVENTARIO', prev => agregarEvento(
       {
         ...prev,
         inventario: prev.inventario.map(i => i.id === id
@@ -1479,7 +1574,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (!puedeGestionarInventario) return { ok: false, message: 'Tu rol no puede eliminar inventario.' };
     const objetivo = state.inventario.find(i => i.id === id);
     if (!objetivo) return { ok: false, message: 'Registro de inventario no encontrado.' };
-    setState(prev => agregarEvento(
+    ejecutarAccion('ELIMINAR_INVENTARIO', prev => agregarEvento(
       { ...prev, inventario: prev.inventario.filter(i => i.id !== id) },
       actor,
       'Inventario eliminado',
@@ -1513,7 +1608,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
       fecha: ahora(),
       reingresada: 0,
     };
-    setState(prev => agregarEvento(
+    ejecutarAccion('CREAR_DEVOLUCION', prev => agregarEvento(
       { ...prev, devoluciones: [nueva, ...prev.devoluciones] },
       actor,
       'Devolución recibida',
@@ -1539,7 +1634,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     const cantidadReingreso = reingreso ? objetivo.cantidad : 0;
     const now = ahora();
 
-    setState(prev => {
+    ejecutarAccion('TRIAR_DEVOLUCION', prev => {
       let next: DemoState = {
         ...prev,
         devoluciones: prev.devoluciones.map(d => d.id === id
@@ -1620,7 +1715,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     if (!puedeGestionarDevoluciones) return { ok: false, message: 'Tu rol no puede eliminar devoluciones.' };
     const objetivo = state.devoluciones.find(d => d.id === id);
     if (!objetivo) return { ok: false, message: 'Devolución no encontrada.' };
-    setState(prev => agregarEvento(
+    ejecutarAccion('ELIMINAR_DEVOLUCION', prev => agregarEvento(
       { ...prev, devoluciones: prev.devoluciones.filter(d => d.id !== id) },
       actor,
       'Devolución eliminada',
@@ -1635,7 +1730,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
   const actualizarConfig = useCallback((cambios: Partial<ConfigDemo>) => {
     const soloReglas = Object.keys(cambios).length === 1 && !!cambios.reglas_activas;
     if (!esAdmin && !(soloReglas && puede('reglas_calidad:manage'))) return;
-    setState(prev => agregarEvento(
+    ejecutarAccion(soloReglas ? 'ACTUALIZAR_REGLAS' : 'ACTUALIZAR_CONFIG', prev => agregarEvento(
       {
         ...prev,
         config: {
@@ -1652,7 +1747,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
   }, [actor, esAdmin]);
 
   const resetDemo = useCallback(() => {
-    setState(() => {
+    ejecutarAccion('RESET_DEMO', () => {
       const fresh = crearEstadoInicial();
       return agregarEvento(fresh, actor, 'Datos demo reiniciados', 'Se regeneraron pedidos, olas, tareas y bitácora para todos los roles.', eventoTipo('WARNING'));
     });
@@ -1660,6 +1755,8 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<WmsDataContextType>(() => ({
     ...state,
+    conexion,
+    sincronizarAhora: cargarRemoto,
     crearOla,
     iniciarPicking,
     completarPicking,
@@ -1688,7 +1785,7 @@ export function WmsDataProvider({ children }: { children: ReactNode }) {
     actualizarConfig,
     resetDemo,
   }), [
-    state, crearOla, iniciarPicking, completarPicking, completarPacking, crearManifiesto,
+    state, conexion, cargarRemoto, crearOla, iniciarPicking, completarPicking, completarPacking, crearManifiesto,
     cancelarPedidos, crearPedido, crearUsuario, actualizarUsuario, eliminarUsuario,
     crearSKU, actualizarSKU, eliminarSKU, crearCanal, actualizarCanal, eliminarCanal,
     crearTransportadora, actualizarTransportadora, eliminarTransportadora,

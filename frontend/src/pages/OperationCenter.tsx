@@ -276,9 +276,11 @@ export function OperationCenter() {
             {ROLES_DEMO.map(({ email, rol: rolDemo, persona }) => (
               <button
                 key={email}
-                onClick={() => {
-                  if (loginAsDemo(email)) {
+                onClick={async () => {
+                  if (await loginAsDemo(email)) {
                     toast.success(`Ahora ves el sistema como ${getRoleDisplayName(rolDemo)} (${persona})`);
+                  } else {
+                    toast.error('No fue posible iniciar sesión con ese usuario.');
                   }
                 }}
                 className={clsx(

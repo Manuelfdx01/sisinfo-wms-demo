@@ -17,6 +17,10 @@ import type {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
+// La API compartida solo se activa cuando se configura explícitamente.
+// Sin esta variable la aplicación conserva el modo local con localStorage.
+export const DEMO_API_ENABLED = Boolean(import.meta.env.VITE_API_URL);
+
 // ─── CONFIGURACIÓN AXIOS ──────────────────────────────────────────────────
 
 const api: AxiosInstance = axios.create({
@@ -63,8 +67,10 @@ api.interceptors.response.use(
           return api(originalRequest);
         }
       } catch {
-        // Refresh falló - logout
-        localStorage.clear();
+        // Refresh falló - limpiar solo autenticación, conservar la demo local
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('user');
         window.location.href = '/login';
       }
     }
@@ -468,6 +474,29 @@ export const importExportService = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
+};
+
+// Estado WMS compartido (modo API académica con PostgreSQL)
+export interface DemoStateResponse<T> {
+  state: T | null;
+  revision: number;
+  ok?: boolean;
+  conflict?: boolean;
+  message?: string;
+}
+
+export const demoService = {
+  getState: <T>() => http.get<DemoStateResponse<T>>('/demo/state'),
+
+  bootstrap: <T>(state: T) =>
+    http.post<DemoStateResponse<T>>('/demo/bootstrap', { state }),
+
+  action: <T>(action: string, state: T, baseRevision: number) =>
+    http.post<DemoStateResponse<T>>('/demo/actions', {
+      action,
+      state,
+      base_revision: baseRevision,
+    }),
 };
 
 // Salud / Health

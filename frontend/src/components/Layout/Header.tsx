@@ -31,7 +31,7 @@ export function Header({
 }) {
   const { user, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
-  const { eventos } = useWmsData();
+  const { eventos, conexion, sincronizarAhora } = useWmsData();
   const navigate = useNavigate();
   const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -142,6 +142,23 @@ export function Header({
 
         {/* Lado derecho - Acciones de usuario */}
         <div className="flex flex-shrink-0 items-center gap-0.5 sm:gap-2">
+          <button
+            onClick={() => void sincronizarAhora()}
+            className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs text-gray-500 hover:bg-gray-100"
+            title={conexion === 'CONECTADO' ? 'Datos compartidos en PostgreSQL. Sincronizar ahora.' : 'Modo local. Sincronizar ahora.'}
+          >
+            <span className={clsx(
+              'h-2 w-2 rounded-full',
+              conexion === 'CONECTADO' && 'bg-success-500',
+              conexion === 'CONECTANDO' && 'animate-pulse bg-warning-500',
+              conexion === 'ERROR' && 'bg-danger-500',
+              conexion === 'LOCAL' && 'bg-gray-400',
+            )} />
+            <span className="hidden lg:inline">
+              {conexion === 'CONECTADO' ? 'En vivo' : conexion === 'CONECTANDO' ? 'Conectando' : conexion === 'ERROR' ? 'Sin conexión' : 'Modo local'}
+            </span>
+          </button>
+
           <button
             onClick={() => setShowMobileSearch(open => !open)}
             className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 md:hidden"

@@ -1,0 +1,194 @@
+# ============================================================================
+# .gitignore - WMS E-commerce Fulfillment Demo
+# Proyecto SISINFO 2026
+# ============================================================================
+
+# ─── SISTEMA OPERATIVO ───────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# ─── ENTORNOS VIRTUALES / DEPENDENCIAS ───────────────────────────────────
+venv/
+env/
+.env
+.env.local
+.env.*.local
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# ─── NODE / FRONTEND ─────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+frontend/*.local
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+frontend/coverage/
+frontend/.turbo/
+
+# ─── IDE / EDITORES ──────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+*.sublime-project
+*.sublime-workspace
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+
+# ─── BASE DE DATOS ───────────────────────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+data/wms_demo.db
+*.dump
+
+# ─── ARCHIVOS GENERADOS / BUILD ──────────────────────────────────────────
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+*.ico
+*.webp
+!models/**/*.svg
+!docs/**/*.svg
+!presentation/**/*.svg
+
+# ─── LOGS ────────────────────────────────────────────────────────────────
+*.log
+logs/
+*.out
+
+# ─── CACHÉ / TEMP ────────────────────────────────────────────────────────
+.cache/
+tmp/
+temp/
+*.tmp
+*.bak
+*.backup
+
+# ─── SECRETOS / CREDENCIALES ─────────────────────────────────────────────
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+*secret*
+*credential*
+*password*
+*.env.production
+*.env.staging
+
+# ─── DOCKER / K8S ────────────────────────────────────────────────────────
+.docker/
+docker-compose.override.yml
+kubeconfig
+*.kubeconfig
+
+# ─── TERRAFORM / IAC ─────────────────────────────────────────────────────
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+
+# ─── PYTHON ESPECÍFICO ───────────────────────────────────────────────────
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+pip-wheel-metadata/
+.mypy_cache/
+.pyre/
+.pytype/
+.ruff_cache/
+
+# ─── JUPYTER / NOTEBOOKS ─────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+!**/notebooks/**/*.ipynb
+
+# ─── TESTING ──────────────────────────────────────────────────────────────
+.nyc_output/
+.coverage.*
+nosetests.xml
+test-results/
+jest-results/
+
+# ─── STREAMLIT ────────────────────────────────────────────────────────────
+.streamlit/secrets.toml
+
+# ─── DOCUMENTACIÓN GENERADA ──────────────────────────────────────────────
+docs/_build/
+site/
+*.html
+!index.html
+!**/index.html
+
+# ─── ARCHIVOS GRANDES / BINARIOS ──────────────────────────────────────────
+*.zip
+*.tar.gz
+*.rar
+*.7z
+*.exe
+*.dll
+*.so
+*.dylib
+
+# ─── GIT ──────────────────────────────────────────────────────────────────
+.git/
+.gitattributes
+.gitmodules
+.gitkeep
+
+# ─── MISCELLANEOUS ───────────────────────────────────────────────────────
+*.orig
+*.rej
+*_flymake.*
+*_flymake
+*.pyc
+*.pyo
+*.pyd
+*.rbc
+*.class
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.exe
+*.manifest
+*.res
+*.exp
+*.ilk
+*.pdb
+*.suo
+*.user
+*.sdf
+*.opensdf
+*.vcxproj.filters
+*.vcxproj.user

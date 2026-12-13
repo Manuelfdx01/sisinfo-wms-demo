@@ -108,12 +108,12 @@ export function Usuarios() {
     setPorEliminar(null);
   };
 
-  const probarComo = (email: string) => {
-    if (loginAsDemo(email)) {
+  const probarComo = async (email: string) => {
+    if (await loginAsDemo(email)) {
       toast.success(`Sesión demo iniciada como ${email}`);
       navigate('/dashboard');
     } else {
-      toast.error('El usuario está inactivo o no existe.');
+      toast.error('El usuario está inactivo, no existe o su contraseña no es demo123.');
     }
   };
 

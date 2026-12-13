@@ -20,7 +20,7 @@ Este proyecto es un **WMS (Warehouse Management System) para fulfillment de e-co
 
 **Qué no es:** una tienda online, un ERP, un TMS de transporte ni solo un dashboard. Es la capa de operación del almacén y fulfillment entre los canales de venta y las transportadoras.
 
-> **Importante:** el login, los datos y el flujo entre roles de esta demo son simulados en el navegador (`localStorage`). Aún no hay backend, multi-tenancy, Keycloak ni base de datos reales. **Vercel solo publica el frontend** para mostrar el funcionamiento; no convierte el proyecto en un SaaS productivo.
+> **Importante:** por defecto la demo funciona con login y datos simulados en el navegador (`localStorage`). El repositorio también incluye una **API FastAPI opcional con JWT, RBAC y persistencia PostgreSQL compartida** para el despliegue full-stack académico. Sigue siendo un MVP: no incluye multi-tenancy, Keycloak, Kafka ni la arquitectura productiva multi-AZ.
 
 ---
 
@@ -36,6 +36,7 @@ Este proyecto es un **WMS (Warehouse Management System) para fulfillment de e-co
 | **Eventos proceso** | Tabla `evento_proceso` para Process Mining / Fase 0 medición real |
 | **Frontend React** | Módulos por rol con datos y acciones simuladas: Dashboard, Operación, Pedidos, Olás, Picking, Packing, Inventario, Despacho, Devoluciones, Analytics, Maestros, Usuarios, Configuración e Import/Export |
 | **Operación en Vivo** | Flujo compartido entre roles: coordinador crea ola → picker prepara → packer empaca → coordinador despacha, con bitácora y trazabilidad |
+| **API full-stack opcional** | FastAPI + JWT + RBAC del lado del servidor + PostgreSQL/JSONB, sincronización entre navegadores y control de revisiones |
 | **Datos demo completos** | 24 pedidos, olas, tareas de picking/packing, manifiestos, 8 SKUs, 8 registros de inventario, 5 devoluciones, canales, transportadoras, 12 usuarios y eventos, persistentes en el navegador |
 | **Gestión de usuarios** | Alta, edición, baja e inicio de sesión con usuarios creados; RBAC por rol y zona, con protección del último administrador |
 | **Modo oscuro** | Tema claro/oscuro persistente en toda la aplicación |
@@ -81,9 +82,9 @@ Se abre en `http://localhost:3000`
 
 ---
 
-## ☁️ Despliegue en Vercel (solo demostración)
+## ☁️ Despliegue en Vercel (demostración)
 
-Vercel se usa únicamente para **publicar el frontend React/Vite** y obtener una URL de demostración. No aloja el backend ni convierte el proyecto en un SaaS.
+La forma más simple publica únicamente el **frontend React/Vite** con datos locales. Para compartir registros entre usuarios y dispositivos, despliega también la API FastAPI y PostgreSQL siguiendo la **[guía full-stack](docs/03-despliegue-fullstack.md)**.
 
 La configuración ya está en `frontend/vercel.json`:
 
@@ -104,8 +105,8 @@ El *rewrite* es necesario para que React Router funcione al recargar rutas como 
    ```bash
    cd sisinfo-wms-demo
    git add .
-   git commit -m "feat: modo oscuro, datos por rol y centro de operaciones"
-   git push origin main
+   git commit -m "feat: actualizar demo WMS"
+   git push origin master
    ```
 2. En Vercel: **Add New Project → Import Git Repository**.
 3. Configurar el proyecto:
@@ -113,13 +114,14 @@ El *rewrite* es necesario para que React Router funcione al recargar rutas como 
    - **Framework Preset:** Vite
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
-4. **No se requieren variables de entorno** para la demo (login y datos son locales).
+4. **No se requieren variables de entorno** para la demo local (login y datos en el navegador).
 5. **Deploy**.
+6. **Modo full-stack opcional:** crea otro proyecto Vercel con Root Directory `backend`, configura PostgreSQL y después agrega `VITE_API_URL` al frontend. Los pasos exactos están en `docs/03-despliegue-fullstack.md`.
 
 **Alcance y limitaciones de la demo en Vercel:**
 
-- Solo se publica el frontend; el backend FastAPI/PostgreSQL y Streamlit no forman parte de este despliegue.
-- Los módulos de la demo usan datos precargados y acciones simuladas en el navegador: pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, usuarios y configuración. Los cambios se guardan en `localStorage` y no se sincronizan entre dispositivos ni navegadores.
+- En modo local, los módulos usan datos precargados y acciones simuladas en el navegador: pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, usuarios y configuración. Los cambios se guardan en `localStorage` y no se sincronizan entre dispositivos.
+- En modo API, los cambios se guardan en PostgreSQL, el servidor valida los permisos y otros usuarios se sincronizan aproximadamente cada 5 segundos. La persistencia académica usa JSONB; el modelo normalizado completo sigue siendo una evolución pendiente.
 - Algunas operaciones heredadas de **Import/Export** todavía están diseñadas para la API real; la importación CSV específica de pedidos sí funciona localmente desde **Pedidos → Importar Pedidos**.
 - El plan **Hobby de Vercel** es para proyectos personales/no comerciales. Para una demo académica es suficiente; un uso comercial requeriría un plan de pago.
 - Streamlit, si se quiere mostrar, debe desplegarse aparte (Streamlit Community Cloud, Render, etc.).
@@ -130,8 +132,16 @@ El *rewrite* es necesario para que React Router funcione al recargar rutas como 
 
 ```
 sisinfo-wms-demo/
-├── app/                          # Backend Streamlit (dashboard original)
+├── app/                          # Dashboard Streamlit original
 │   └── app.py
+├── backend/                      # API FastAPI desplegable en Vercel
+│   ├── app/
+│   │   ├── main.py               # Auth, estado compartido, acciones y RBAC
+│   │   ├── database.py           # SQLAlchemy PostgreSQL/SQLite local
+│   │   └── security.py           # JWT, PBKDF2 y permisos
+│   ├── requirements.txt
+│   ├── vercel.json
+│   └── .env.example
 ├── models/
 │   └── sql/
 │       └── schema.sql            # DDL PostgreSQL/SQLite completo
@@ -180,7 +190,8 @@ sisinfo-wms-demo/
 │   └── tailwind.config.js
 ├── docs/
 │   ├── 01-catalogo-si.md         # Ficha Catálogo SI (MGGTI.LI.SI.02)
-│   └── 02-arquitectura-referencia.md  # Arquitectura Referencia (MGGTI.LI.SI.14)
+│   ├── 02-arquitectura-referencia.md  # Arquitectura Referencia (MGGTI.LI.SI.14)
+│   └── 03-despliegue-fullstack.md # Vercel + FastAPI + PostgreSQL
 ├── presentation/
 │   └── slides.md                 # Slides Markdown (Marp/Reveal.js)
 ├── requirements.txt
@@ -511,7 +522,7 @@ cd frontend && npm run build
 
 ## 🎯 Próximos Pasos (Roadmap Técnico)
 
-> **Estado actual:** demo frontend funcional, **responsive para móvil/tablet/escritorio**, con login por rol, dashboard, **Operación en Vivo**, pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, **gestión de usuarios/RBAC**, analytics, **modo oscuro** y datos persistidos en el navegador. Pendiente para un producto real: backend FastAPI/PostgreSQL, autenticación Keycloak, multi-tenancy, integraciones con marketplaces/transportadoras y despliegue productivo.
+> **Estado actual:** demo frontend funcional y **responsive**, con todos los módulos operativos, gestión de usuarios/RBAC, modo oscuro y datos locales. Incluye además **API FastAPI opcional con JWT, RBAC del lado del servidor, persistencia PostgreSQL compartida y sincronización cada 5 segundos**. Pendiente para producción: modelo normalizado completo, Keycloak/OIDC, Kafka/Saga, multi-tenancy, pruebas E2E, observabilidad y despliegue multi-AZ.
 
 | Sprint | Entregable | Responsable |
 |--------|------------|-------------|

@@ -432,11 +432,11 @@ export function OperationCenter() {
                           </li>
                         ))}
                       </ul>
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-                        <select value={transportadora} onChange={e => setTransportadora(e.target.value)} className="input w-auto" aria-label="Transportadora">
+                      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+                        <select value={transportadora} onChange={e => setTransportadora(e.target.value)} className="input w-full sm:w-auto" aria-label="Transportadora">
                           {TRANSPORTADORAS_DEMO.map(t => <option key={t} value={t}>{t}</option>)}
                         </select>
-                        <button onClick={handleManifiesto} className="btn btn-primary btn-sm">
+                        <button onClick={handleManifiesto} className="btn btn-primary w-full sm:w-auto">
                           <Truck className="w-4 h-4" /> Generar manifiesto
                         </button>
                       </div>
@@ -699,11 +699,11 @@ function TareaPickingCard({ tarea, onIniciar, onCompletar }: {
       )}
       <div className="mt-3 flex justify-end">
         {tarea.estado === 'EN_PROGRESO' ? (
-          <button onClick={onCompletar} className="btn btn-success btn-sm">
-            <CheckCircle2 className="w-4 h-4" /> Completar y enviar a Packing
+          <button onClick={onCompletar} className="btn btn-success min-h-11 w-full whitespace-normal sm:w-auto">
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> Completar y enviar a Packing
           </button>
         ) : (
-          <button onClick={onIniciar} className="btn btn-primary btn-sm">
+          <button onClick={onIniciar} className="btn btn-primary min-h-11 w-full sm:w-auto">
             <Play className="w-4 h-4" /> Iniciar picking
           </button>
         )}
@@ -734,7 +734,7 @@ function TareaPackingCard({ tarea, onCompletar }: {
         <span>Verificación OK</span>
       </div>
       <div className="mt-3 flex justify-end">
-        <button onClick={onCompletar} className="btn btn-success btn-sm">
+        <button onClick={onCompletar} className="btn btn-success min-h-11 w-full sm:w-auto">
           <CheckCircle2 className="w-4 h-4" /> Completar empaque
         </button>
       </div>

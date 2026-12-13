@@ -181,7 +181,7 @@ function LoginPage() {
 
   return (
     <AuthLayout>
-      <div className="card p-8">
+      <div className="card p-5 sm:p-8">
         <div className="text-center mb-8">
           <div className="w-16 h-16 mx-auto mb-4 rounded-xl bg-primary-600 flex items-center justify-center">
             <Package className="w-10 h-10 text-white" />
@@ -237,7 +237,7 @@ function LoginPage() {
 
         <div className="mt-6 pt-6 border-t border-gray-200">
           <p className="text-sm text-gray-500 mb-3">Usuarios demo (contraseña: demo123):</p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-1 gap-2 text-xs min-[380px]:grid-cols-2">
             {demoUsers.map(u => (
               <button
                 key={u.email}
@@ -245,8 +245,8 @@ function LoginPage() {
                 onClick={() => { setEmail(u.email); setPassword('demo123'); }}
                 className="p-2 text-left bg-gray-50 rounded hover:bg-gray-100 transition-colors"
               >
-                <p className="font-medium text-gray-900">{u.email}</p>
-                <p className="text-gray-500">{u.role}</p>
+                <p className="break-all font-medium text-gray-900">{u.email}</p>
+                <p className="mt-0.5 text-gray-500">{u.role}</p>
               </button>
             ))}
           </div>

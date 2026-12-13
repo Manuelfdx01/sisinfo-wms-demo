@@ -222,7 +222,7 @@ export function ImportExport() {
           <h1 className="page-title">Importar / Exportar Datos</h1>
           <p className="page-subtitle">Gestión masiva de datos del WMS con validación de calidad y trazabilidad</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-secondary btn-sm">
             <RefreshCw className="w-4 h-4" /> Actualizar
           </button>
@@ -235,7 +235,7 @@ export function ImportExport() {
       {/* Tabs */}
       <div className="card">
         <div className="border-b border-gray-200">
-          <nav className="flex gap-1 px-4" role="tablist" aria-label="Operaciones Import/Export">
+          <nav className="custom-scrollbar flex gap-1 overflow-x-auto px-2 sm:px-4" role="tablist" aria-label="Operaciones Import/Export">
             {[
               { id: 'exportar', label: 'Exportar', icon: Download },
               { id: 'importar', label: 'Importar', icon: Upload },
@@ -246,7 +246,7 @@ export function ImportExport() {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
                 className={clsx(
-                  'flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors',
+                  'flex flex-shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors sm:px-4',
                   activeTab === tab.id
                     ? 'border-primary-600 text-primary-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -535,11 +535,11 @@ function ImportPanel({
             }}
           />
           {selectedFile ? (
-            <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-              <div className="flex items-center gap-4">
-                <FileSpreadsheet className="w-10 h-10 text-primary-600" />
-                <div>
-                  <p className="font-medium text-gray-900">{selectedFile.name}</p>
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 p-4">
+              <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                <FileSpreadsheet className="h-10 w-10 flex-shrink-0 text-primary-600" />
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-gray-900">{selectedFile.name}</p>
                   <p className="text-sm text-gray-500">{(selectedFile.size / 1024).toFixed(1)} KB</p>
                 </div>
               </div>
@@ -563,7 +563,7 @@ function ImportPanel({
       {/* Preview y Mapeo */}
       {selectedFile && filePreview && (
         <div className="border-t border-gray-200 pt-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h4 className="font-medium text-gray-900">Vista Previa y Mapeo de Columnas</h4>
             <button
               onClick={() => setShowMappingModal(true)}

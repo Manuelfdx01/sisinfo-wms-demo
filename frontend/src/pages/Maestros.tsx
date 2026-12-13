@@ -285,7 +285,7 @@ export function Maestros() {
       )}
 
       {vista === 'reglas' && (
-        <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+        <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
           <div className="card overflow-hidden">
             <div className="card-header">
               <h2 className="flex items-center gap-2 font-semibold text-gray-900"><Scale className="h-5 w-5 text-primary-600" /> Validaciones automáticas</h2>

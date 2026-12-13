@@ -178,7 +178,7 @@ export function Olas() {
       )}
 
       {(vista === 'crear' || vista === 'optimizar') && (
-        <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+        <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
           <div className="card overflow-hidden">
             <div className="card-header flex flex-wrap items-center justify-between gap-2">
               <div>

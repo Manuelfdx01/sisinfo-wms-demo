@@ -96,8 +96,8 @@ export function Analytics() {
           <h1 className="page-title">Analítica Avanzada</h1>
           <p className="page-subtitle">KPIs, Teoría de Restricciones, Process Mining y Cuellos de Botella</p>
         </div>
-        <div className="flex items-center gap-3">
-          <select value={timeRange} onChange={(e) => setTimeRange(e.target.value as any)} className="input w-auto" aria-label="Rango temporal">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <select value={timeRange} onChange={(e) => setTimeRange(e.target.value as any)} className="input w-full sm:w-auto" aria-label="Rango temporal">
             <option value="24h">24 horas</option>
             <option value="7d">7 días</option>
             <option value="30d">30 días</option>

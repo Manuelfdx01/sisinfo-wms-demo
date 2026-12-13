@@ -220,7 +220,7 @@ export function Devoluciones() {
       )}
 
       {vista === 'kpis' && (
-        <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+        <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
           <div className="card p-5">
             <h2 className="mb-4 flex items-center gap-2 font-semibold text-gray-900"><BarChart3 className="h-5 w-5 text-primary-600" /> Distribución por decisión</h2>
             <div className="space-y-3">

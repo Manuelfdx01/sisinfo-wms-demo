@@ -20,12 +20,20 @@ function tiempoRelativo(fecha: string): string {
   return `hace ${Math.round(horas / 24)} d`;
 }
 
-export function Header() {
+export function Header({
+  onMenuClick,
+  sidebarOpen,
+  sidebarCollapsed,
+}: {
+  onMenuClick: () => void;
+  sidebarOpen: boolean;
+  sidebarCollapsed: boolean;
+}) {
   const { user, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const { eventos } = useWmsData();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -53,6 +61,7 @@ export function Header() {
     if (searchQuery.trim()) {
       navigate(`/buscar?q=${encodeURIComponent(searchQuery.trim())}`);
       setSearchQuery('');
+      setShowMobileSearch(false);
       if (searchRef.current) searchRef.current.blur();
     }
   };
@@ -77,24 +86,31 @@ export function Header() {
   return (
     <header
       className={clsx(
-        'fixed top-0 right-0 z-30 h-16 bg-white border-b border-gray-200 transition-all duration-300',
-        'lg:ml-72'
+        'fixed left-0 right-0 top-0 z-30 h-16 border-b border-gray-200 bg-white transition-all duration-300',
+        sidebarCollapsed ? 'lg:left-20' : 'lg:left-72'
       )}
       role="banner"
     >
-      <div className="flex items-center justify-between h-full px-4 sm:px-6">
+      <div className="flex h-full items-center justify-between gap-2 px-3 sm:px-5 lg:px-6">
         {/* Lado izquierdo - Mobile menu toggle + Búsqueda global */}
-        <div className="flex items-center gap-4 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
           <button
-            onClick={() => setSidebarOpen(true)}
+            onClick={onMenuClick}
             className="lg:hidden p-2 rounded-lg text-gray-500 hover:bg-gray-100"
             aria-label="Abrir menú"
             aria-expanded={sidebarOpen}
           >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
+
+          <div className="flex min-w-0 items-center gap-2 md:hidden">
+            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary-600">
+              <Package className="h-4 w-4 text-white" />
+            </div>
+            <span className="truncate text-sm font-bold text-gray-900">WMS</span>
+          </div>
 
           {/* Búsqueda Global */}
           <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-xl">
@@ -125,7 +141,16 @@ export function Header() {
         </div>
 
         {/* Lado derecho - Acciones de usuario */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-shrink-0 items-center gap-0.5 sm:gap-2">
+          <button
+            onClick={() => setShowMobileSearch(open => !open)}
+            className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 md:hidden"
+            aria-label="Abrir búsqueda"
+            aria-expanded={showMobileSearch}
+          >
+            <Search className="h-5 w-5" />
+          </button>
+
           {/* Modo Oscuro */}
           <button
             onClick={toggleTheme}
@@ -155,7 +180,7 @@ export function Header() {
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50 animate-in">
+              <div className="animate-in fixed inset-x-3 top-[4.5rem] z-50 rounded-xl border border-gray-200 bg-white py-2 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
                 <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
                   <h3 className="font-semibold text-gray-900">Notificaciones</h3>
                   {unreadCount > 0 && (
@@ -236,13 +261,29 @@ export function Header() {
         </div>
       </div>
 
-      {/* Overlay para móvil */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
+      {showMobileSearch && (
+        <form onSubmit={handleSearch} className="absolute left-0 right-0 top-16 border-b border-gray-200 bg-white p-3 shadow-lg md:hidden">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Buscar pedidos, SKUs o usuarios…"
+              className="input pl-10 pr-10"
+              aria-label="Búsqueda global móvil"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => { setSearchQuery(''); setShowMobileSearch(false); }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+              aria-label="Cerrar búsqueda"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </form>
       )}
     </header>
   );

@@ -130,7 +130,7 @@ export function NuevoPedido() {
       {!puedeCrear ? (
         <PermissionNotice message="Tu rol no tiene permiso para crear pedidos." />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+        <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
           <form className="card p-6" onSubmit={guardar}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Cliente" required>
@@ -278,7 +278,7 @@ export function ImportarPedidos() {
 
       {!puedeImportar && <div className="mb-5"><PermissionNotice message="Tu rol puede consultar esta vista, pero solo coordinación de olas o administración puede importar pedidos." /></div>}
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+      <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
         <div className="card p-6">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <button className="btn-secondary" onClick={() => inputRef.current?.click()}><FileText className="h-4 w-4" /> Seleccionar archivo CSV</button>

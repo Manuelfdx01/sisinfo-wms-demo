@@ -142,7 +142,44 @@ export function Picking() {
             {filtradas.length === 0 ? (
               <EmptyState title="Sin tareas" description={vista === 'mis-tareas' ? 'No tienes tareas pendientes asignadas. Revisa la vista general.' : 'No hay tareas con el filtro actual.'} />
             ) : (
-              <div className="table-container">
+              <div>
+                <div className="divide-y divide-gray-100 md:hidden">
+                  {filtradas.map(t => (
+                    <article key={t.id} className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-gray-500">{t.id} · {t.pedido_id}</p>
+                          <h2 className="mt-0.5 font-semibold text-gray-900">{t.descripcion}</h2>
+                          <p className="text-xs text-gray-500">{t.sku} · {t.cliente}</p>
+                        </div>
+                        <span className={clsx('badge flex-shrink-0', ESTADO_COLOR[t.estado])}>{t.estado.replace('_', ' ')}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 rounded-lg bg-gray-50 p-3">
+                        <div>
+                          <p className="text-xs text-gray-500">Ubicación</p>
+                          <p className="mt-0.5 flex items-center gap-1 font-semibold text-gray-900"><MapPin className="h-4 w-4 text-primary-600" />{t.ubicacion}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-500">Cantidad</p>
+                          <p className="mt-0.5 text-lg font-bold text-gray-900">{t.cantidad} <span className="text-xs font-normal">unds</span></p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-500">Responsable: {t.picker_nombre ?? 'Sin asignar'}</p>
+                      {puedeEjecutar && t.estado !== 'COMPLETADA' && (
+                        t.estado === 'EN_PROGRESO' ? (
+                          <button className="btn-success min-h-11 w-full" onClick={() => ejecutar(() => completarPicking(t.id), `${t.pedido_id} preparado y enviado a packing.`)}>
+                            <CheckCircle2 className="h-5 w-5" /> Completar preparación
+                          </button>
+                        ) : (
+                          <button className="btn-primary min-h-11 w-full" onClick={() => ejecutar(() => iniciarPicking(t.id), `Picking iniciado para ${t.pedido_id}.`)}>
+                            <Play className="h-5 w-5" /> Iniciar preparación
+                          </button>
+                        )
+                      )}
+                    </article>
+                  ))}
+                </div>
+                <div className="table-container hidden md:block">
                 <table className="table">
                   <thead>
                     <tr><th>Tarea</th><th>Pedido / Cliente</th><th>Producto</th><th>Ubicación</th><th>Cant.</th><th>Estado</th><th>Responsable</th><th className="text-right">Acciones</th></tr>
@@ -182,6 +219,7 @@ export function Picking() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
           </div>

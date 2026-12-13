@@ -23,6 +23,7 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
+  X,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 
@@ -189,10 +190,19 @@ function Clock({ className }: { className?: string }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({
+  mobileOpen = false,
+  onClose = () => undefined,
+  collapsed,
+  onToggleCollapsed,
+}: {
+  mobileOpen?: boolean;
+  onClose?: () => void;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+}) {
   const { hasPermission, hasRole, user } = useAuth();
   const location = useLocation();
-  const [collapsed, setCollapsed] = React.useState(false);
   const [openMenus, setOpenMenus] = React.useState<string[]>([]);
 
   const filterNavItems = (items: NavItem[]): NavItem[] => {
@@ -226,44 +236,60 @@ export function Sidebar() {
   return (
     <aside
       className={clsx(
-        'fixed left-0 top-0 z-40 h-full bg-white border-r border-gray-200 transition-all duration-300 ease-in-out',
-        collapsed ? 'w-20' : 'w-72'
+        'fixed left-0 top-0 z-50 flex h-[100dvh] w-72 max-w-[88vw] flex-col border-r border-gray-200 bg-white transition-all duration-300 ease-in-out lg:z-40 lg:translate-x-0',
+        collapsed ? 'lg:w-20' : 'lg:w-72',
+        mobileOpen ? 'visible translate-x-0 shadow-2xl' : 'invisible -translate-x-full lg:visible',
       )}
       aria-label="Navegación principal"
     >
       {/* Header del Sidebar */}
-      <div className={clsx('flex items-center h-16 px-4 border-b border-gray-200', collapsed && 'justify-center')}>
-        {!collapsed && (
-          <NavLink to="/dashboard" className="flex items-center gap-3" aria-label="WMS E-commerce - Inicio">
-            <div className="w-10 h-10 rounded-lg bg-primary-600 flex items-center justify-center">
-              <Package className="w-6 h-6 text-white" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-gray-900 text-sm">WMS E-commerce</span>
-              <span className="text-xs text-gray-500">SISINFO 2026</span>
-            </div>
-          </NavLink>
-        )}
-        {collapsed && (
-          <NavLink to="/dashboard" className="p-2" aria-label="WMS E-commerce - Inicio">
-            <div className="w-10 h-10 rounded-lg bg-primary-600 flex items-center justify-center mx-auto">
-              <Package className="w-6 h-6 text-white" />
-            </div>
-          </NavLink>
-        )}
+      <div className={clsx('flex h-16 flex-shrink-0 items-center border-b border-gray-200 px-4', collapsed && 'lg:justify-center')}>
+        <NavLink
+          to="/dashboard"
+          onClick={onClose}
+          className={clsx('flex min-w-0 items-center gap-3', collapsed && 'lg:hidden')}
+          aria-label="WMS E-commerce - Inicio"
+        >
+          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-primary-600">
+            <Package className="h-6 w-6 text-white" />
+          </div>
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-bold text-gray-900">WMS E-commerce</span>
+            <span className="text-xs text-gray-500">SISINFO 2026</span>
+          </div>
+        </NavLink>
+
+        <NavLink
+          to="/dashboard"
+          onClick={onClose}
+          className={clsx('p-2', collapsed ? 'hidden lg:block' : 'hidden')}
+          aria-label="WMS E-commerce - Inicio"
+        >
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-primary-600">
+            <Package className="h-6 w-6 text-white" />
+          </div>
+        </NavLink>
 
         <button
-          onClick={() => setCollapsed(!collapsed)}
-          className={clsx('ml-auto p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors', collapsed && 'ml-0')}
+          onClick={onToggleCollapsed}
+          className={clsx('ml-auto hidden rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 lg:block', collapsed && 'ml-0')}
           aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
           aria-expanded={!collapsed}
         >
-          {collapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
+          {collapsed ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+        </button>
+
+        <button
+          onClick={onClose}
+          className="ml-auto rounded-lg p-2 text-gray-500 hover:bg-gray-100 lg:hidden"
+          aria-label="Cerrar menú"
+        >
+          <X className="h-5 w-5" />
         </button>
       </div>
 
       {/* Navegación */}
-      <nav className="flex-1 overflow-y-auto p-3 space-y-1" role="navigation" aria-label="Menú principal">
+      <nav className="custom-scrollbar flex-1 space-y-1 overflow-y-auto overscroll-contain p-3" role="navigation" aria-label="Menú principal">
         {filteredItems.map((item) => (
           <NavItemComponent
             key={item.href}
@@ -273,25 +299,26 @@ export function Sidebar() {
             isOpen={item.children ? openMenus.includes(item.href) : false}
             onToggle={item.children ? () => toggleMenu(item.href) : undefined}
             collapsed={collapsed}
+            onNavigate={onClose}
           />
         ))}
       </nav>
 
       {/* Footer - Usuario */}
-      {!collapsed && user && (
-        <div className="p-3 border-t border-gray-200">
+      {user && (
+        <div className={clsx('flex-shrink-0 border-t border-gray-200 p-3', collapsed && 'lg:hidden')}>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center">
-              <Package className="w-5 h-5 text-primary-600" />
+            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary-100">
+              <Package className="h-5 w-5 text-primary-600" />
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate">{user.nombre}</p>
-              <p className="text-xs text-gray-500 truncate">{user.email}</p>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-gray-900">{user.nombre}</p>
+              <p className="truncate text-xs text-gray-500">{user.email}</p>
             </div>
-            <span className={clsx('badge', getRoleColor(user.rol))}>
-              {getRoleDisplayName(user.rol)}
-            </span>
           </div>
+          <span className={clsx('badge mt-2 max-w-full whitespace-normal', getRoleColor(user.rol))}>
+            {getRoleDisplayName(user.rol)}
+          </span>
         </div>
       )}
     </aside>
@@ -305,6 +332,7 @@ function NavItemComponent({
   isOpen,
   onToggle,
   collapsed,
+  onNavigate,
 }: {
   item: NavItem;
   isActive: boolean;
@@ -312,27 +340,42 @@ function NavItemComponent({
   isOpen: boolean;
   onToggle?: () => void;
   collapsed: boolean;
+  onNavigate?: () => void;
 }) {
   const hasChildren = item.children && item.children.length > 0;
 
   if (collapsed) {
     return (
-      <NavLink
-        to={item.href}
-        className={clsx(
-          'relative flex items-center justify-center h-12 px-2 rounded-lg transition-colors',
-          isActive ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
-        )}
-        title={item.label}
-        aria-current={isActive ? 'page' : undefined}
-      >
-        {item.icon}
-        {item.badge && (
-          <span className="absolute -top-1 -right-1 bg-danger-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">
-            {Number(item.badge) > 99 ? '99+' : item.badge}
-          </span>
-        )}
-      </NavLink>
+      <>
+        <NavLink
+          to={item.href}
+          onClick={onNavigate}
+          className={clsx(
+            'relative hidden h-12 items-center justify-center rounded-lg px-2 transition-colors lg:flex',
+            isActive ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+          )}
+          title={item.label}
+          aria-current={isActive ? 'page' : undefined}
+        >
+          {item.icon}
+          {item.badge && (
+            <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-danger-500 text-xs text-white">
+              {Number(item.badge) > 99 ? '99+' : item.badge}
+            </span>
+          )}
+        </NavLink>
+        <div className="lg:hidden">
+          <NavItemComponent
+            item={item}
+            isActive={isActive}
+            isParentActive={isParentActive}
+            isOpen={isOpen}
+            onToggle={onToggle}
+            collapsed={false}
+            onNavigate={onNavigate}
+          />
+        </div>
+      </>
     );
   }
 
@@ -365,6 +408,7 @@ function NavItemComponent({
       ) : (
         <NavLink
           to={item.href}
+          onClick={onNavigate}
           className={clsx(
             'sidebar-link',
             isActive && 'sidebar-link-active'
@@ -392,6 +436,7 @@ function NavItemComponent({
             <NavLink
               key={child.href}
               to={child.href}
+              onClick={onNavigate}
               className={clsx(
                 'sidebar-link',
                 location.pathname === child.href && 'sidebar-link-active'

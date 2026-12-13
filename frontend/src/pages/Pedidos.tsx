@@ -168,7 +168,7 @@ export function Pedidos() {
           <h1 className="page-title">Gestión de Pedidos</h1>
           <p className="page-subtitle">{total.toLocaleString()} pedidos • {pedidos.filter(isSlaRiesgo).length} en riesgo SLA</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-secondary btn-sm" onClick={exportarPedidos}><Download className="w-4 h-4" /> Exportar</button>
           {puedeCrear && <button className="btn btn-secondary btn-sm" onClick={() => navigate('/pedidos/importar')}><Upload className="w-4 h-4" /> Importar</button>}
           {puedeCrear && <button className="btn btn-primary btn-sm" onClick={() => navigate('/pedidos/nuevo')}><Plus className="w-4 h-4" /> Nuevo Pedido</button>}
@@ -213,9 +213,9 @@ export function Pedidos() {
       {/* Toolbar Acciones Bulk */}
       {selectedPedidos.length > 0 && (
         <div className="card p-4 bg-primary-50 border-primary-200">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-medium text-primary-700">{selectedPedidos.length} pedidos seleccionados</span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {puedeCrearOlas && <button onClick={() => { const res = crearOla(selectedPedidos); if (res.ok) { toast.success(res.message); setSelectedPedidos([]); } else { toast.error(res.message); } }} className="btn btn-primary btn-sm">
                 <RotateCcw className="w-4 h-4" /> Liberar en nueva ola
               </button>}
@@ -231,14 +231,14 @@ export function Pedidos() {
       {/* Tabla / Cards */}
       <div className="card overflow-hidden">
         {/* Header tabla */}
-        <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+        <div className="flex flex-col gap-3 border-b border-gray-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <button onClick={toggleSelectAll} className="p-1 rounded hover:bg-gray-100" aria-label={selectedPedidos.length === pedidos.length && pedidos.length > 0 ? 'Deseleccionar todo' : 'Seleccionar todo'}>
               {selectedPedidos.length === pedidos.length && pedidos.length > 0 ? <Check className="w-5 h-5 text-primary-600" /> : <Minus className="w-5 h-5 text-gray-400" />}
             </button>
             <span className="text-sm text-gray-500">Mostrando {((page - 1) * pageSize) + 1} - {Math.min(page * pageSize, total)} de {total.toLocaleString()}</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button onClick={() => setViewMode('table')} className={clsx('p-2 rounded', viewMode === 'table' ? 'bg-primary-100 text-primary-600' : 'text-gray-400 hover:text-gray-600')}>
               <Rows className="w-5 h-5" />
             </button>
@@ -345,9 +345,9 @@ export function Pedidos() {
 
         {/* Paginación */}
         {totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
+          <div className="flex flex-col gap-3 border-t border-gray-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm text-gray-500">Página {page} de {totalPages}</span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button onClick={() => setPage(1)} disabled={page === 1} className="p-2 rounded hover:bg-gray-100 disabled:opacity-50"><ChevronLeft className="w-5 h-5" /><ChevronLeft className="w-5 h-5" /></button>
               <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="p-2 rounded hover:bg-gray-100 disabled:opacity-50"><ChevronLeft className="w-5 h-5" /></button>
               {[...Array(Math.min(5, totalPages))].map((_, i) => {

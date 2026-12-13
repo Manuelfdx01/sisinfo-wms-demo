@@ -96,7 +96,7 @@ export function Configuracion() {
       </div>
 
       {vista === 'general' && (
-        <form onSubmit={guardar} className="grid gap-5 lg:grid-cols-[1fr_360px]">
+        <form onSubmit={guardar} className="grid gap-5 xl:grid-cols-[1fr_360px]">
           <div className="card p-6">
             <h2 className="mb-4 flex items-center gap-2 font-semibold text-gray-900"><Settings className="h-5 w-5 text-primary-600" /> Parámetros operativos</h2>
             <div className="space-y-4">

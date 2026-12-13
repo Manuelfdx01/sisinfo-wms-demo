@@ -7,17 +7,34 @@
     @apply border-gray-200;
   }
   body {
-    @apply bg-gray-50 text-gray-900 antialiased;
+    @apply overflow-x-hidden bg-gray-50 text-gray-900 antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   html {
     @apply scroll-smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+  img,
+  svg,
+  canvas {
+    max-width: 100%;
   }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
     @apply btn bg-primary-600 text-white hover:bg-primary-700 focus:ring-primary-500;
@@ -38,14 +55,14 @@
     @apply btn bg-transparent hover:bg-gray-100 focus:ring-gray-500;
   }
   .btn-sm {
-    @apply px-3 py-1.5 text-xs;
+    @apply min-h-9 px-3 py-2 text-xs sm:py-1.5;
   }
   .btn-lg {
     @apply px-6 py-3 text-base;
   }
 
   .input {
-    @apply w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm placeholder:text-gray-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 transition-all duration-200 disabled:bg-gray-50 disabled:cursor-not-allowed;
+    @apply min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-base placeholder:text-gray-400 transition-all duration-200 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 sm:px-4 sm:text-sm;
   }
   .input-error {
     @apply border-danger-500 focus:border-danger-500 focus:ring-danger-500/20;
@@ -54,16 +71,16 @@
     @apply block text-sm font-medium text-gray-700 mb-1.5;
   }
   .card {
-    @apply bg-white rounded-xl border border-gray-200 shadow-sm;
+    @apply min-w-0 rounded-xl border border-gray-200 bg-white shadow-sm;
   }
   .card-header {
-    @apply px-6 py-4 border-b border-gray-200;
+    @apply flex-wrap gap-2 border-b border-gray-200 px-4 py-4 sm:px-6;
   }
   .card-body {
-    @apply p-6;
+    @apply p-4 sm:p-6;
   }
   .card-footer {
-    @apply px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-xl;
+    @apply rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-4 sm:px-6;
   }
   .badge {
     @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
@@ -76,15 +93,17 @@
 
   .table-container {
     @apply overflow-x-auto rounded-lg border border-gray-200;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
   .table {
-    @apply w-full text-sm text-left;
+    @apply w-full min-w-[640px] text-left text-xs sm:text-sm;
   }
   .table th {
-    @apply px-4 py-3 bg-gray-50 text-gray-500 font-medium uppercase tracking-wider border-b border-gray-200;
+    @apply whitespace-nowrap border-b border-gray-200 bg-gray-50 px-3 py-3 text-[11px] font-medium uppercase tracking-wider text-gray-500 sm:px-4 sm:text-xs;
   }
   .table td {
-    @apply px-4 py-3 border-b border-gray-100 hover:bg-gray-50/50 transition-colors;
+    @apply border-b border-gray-100 px-3 py-3 transition-colors hover:bg-gray-50/50 sm:px-4;
   }
   .table tbody tr:last-child td {
     @apply border-b-0;
@@ -119,10 +138,10 @@
     @apply mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4;
   }
   .page-title {
-    @apply text-2xl font-bold text-gray-900;
+    @apply text-xl font-bold text-gray-900 sm:text-2xl;
   }
   .page-subtitle {
-    @apply text-gray-500;
+    @apply text-sm text-gray-500 sm:text-base;
   }
 
   /* Scrollbar personalizado */
@@ -150,6 +169,26 @@
   }
   .focus-ring {
     @apply focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
+  }
+}
+
+/* Ajustes táctiles para teléfonos y terminales RF */
+@media (pointer: coarse) {
+  .btn,
+  .btn-sm,
+  .sidebar-link {
+    min-height: 44px;
+  }
+  input[type="checkbox"] {
+    min-width: 18px;
+    min-height: 18px;
+  }
+}
+
+@media (max-width: 767px) {
+  header button {
+    min-height: 40px;
+    min-width: 40px;
   }
 }
 

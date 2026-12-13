@@ -39,6 +39,7 @@ Este proyecto es un **WMS (Warehouse Management System) para fulfillment de e-co
 | **Datos demo completos** | 24 pedidos, olas, tareas de picking/packing, manifiestos, 8 SKUs, 8 registros de inventario, 5 devoluciones, canales, transportadoras, 12 usuarios y eventos, persistentes en el navegador |
 | **Gestión de usuarios** | Alta, edición, baja e inicio de sesión con usuarios creados; RBAC por rol y zona, con protección del último administrador |
 | **Modo oscuro** | Tema claro/oscuro persistente en toda la aplicación |
+| **Diseño responsive** | Menú drawer en móvil, sidebar colapsable en escritorio, tablas con scroll táctil, modales adaptables y tarjetas RF para picking/packing |
 | **Import/Export** | CSV, XLSX, JSON, SQL con validación reglas calidad (Sección 9.4); la importación de pedidos también funciona 100% en el navegador |
 
 ---
@@ -510,7 +511,7 @@ cd frontend && npm run build
 
 ## 🎯 Próximos Pasos (Roadmap Técnico)
 
-> **Estado actual:** demo frontend funcional con login por rol, dashboard, **Operación en Vivo**, pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, **gestión de usuarios/RBAC**, analytics, **modo oscuro** y datos persistidos en el navegador. Pendiente para un producto real: backend FastAPI/PostgreSQL, autenticación Keycloak, multi-tenancy, integraciones con marketplaces/transportadoras y despliegue productivo.
+> **Estado actual:** demo frontend funcional, **responsive para móvil/tablet/escritorio**, con login por rol, dashboard, **Operación en Vivo**, pedidos, olás, picking, packing, inventario, despacho, devoluciones, maestros, **gestión de usuarios/RBAC**, analytics, **modo oscuro** y datos persistidos en el navegador. Pendiente para un producto real: backend FastAPI/PostgreSQL, autenticación Keycloak, multi-tenancy, integraciones con marketplaces/transportadoras y despliegue productivo.
 
 | Sprint | Entregable | Responsable |
 |--------|------------|-------------|

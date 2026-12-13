@@ -269,7 +269,7 @@ export function Inventario() {
       )}
 
       {vista === 'conteo' && (
-        <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
           <div className="card overflow-hidden">
             <div className="card-header">
               <h2 className="flex items-center gap-2 font-semibold text-gray-900"><ClipboardList className="h-5 w-5 text-primary-600" /> Conteo cíclico sugerido</h2>

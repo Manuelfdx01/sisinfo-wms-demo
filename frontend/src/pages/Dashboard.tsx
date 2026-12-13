@@ -242,11 +242,11 @@ export function Dashboard() {
           <h1 className="page-title">Dashboard Ejecutivo</h1>
           <p className="page-subtitle">Visión general del WMS E-commerce Fulfillment - Actualizado: {format(new Date(), 'PPpp', { locale: es })}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <select
             value={timeRange}
             onChange={(e) => setTimeRange(e.target.value as any)}
-            className="input w-auto"
+            className="input w-full sm:w-auto"
             aria-label="Rango temporal"
           >
             <option value="24h">Últimas 24 horas</option>

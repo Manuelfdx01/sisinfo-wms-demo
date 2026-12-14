@@ -4,23 +4,21 @@
 
 Demo académica funcional del rediseño de los procesos **Order-to-Ship** y **devoluciones** de un centro de fulfillment e-commerce, construida con Teoría de Restricciones (TOC), trabajo cooperativo entre roles y una arquitectura desplegada en Vercel + FastAPI + PostgreSQL (Neon).
 
-> **Esta es la documentación de la versión realmente desplegada.** Distingue con claridad lo que funciona hoy, lo que es simulado para la demo y lo que queda como evolución productiva.
-
 ---
 
 ## 1. Estado de la versión
 
 | Aspecto | Estado |
 |---|---|
-| Aplicación web responsive | ✅ Desplegada en Vercel |
-| API compartida (FastAPI) | ✅ Desplegada en Vercel |
-| Base de datos PostgreSQL | ✅ Neon (`auth_users`, `wms_shared_state`) |
-| Sincronización entre roles y dispositivos | ✅ Polling cada 5 s con control de revisión |
-| RBAC (permisos por rol) | ✅ Validado en el servidor |
-| Modo local sin backend | ✅ Fallback con `localStorage` |
-| Analítica y reportes | ✅ Calculados con el estado compartido y exportables |
-| Import/Export | ✅ CSV, XLSX, JSON y SQL en el navegador |
-| Keycloak / Kafka / multi-AZ / RLS | ⛔ No implementado en esta versión (evolución) |
+| Aplicación web responsive |  Desplegada en Vercel |
+| API compartida (FastAPI) |  Desplegada en Vercel |
+| Base de datos PostgreSQL |  Neon (`auth_users`, `wms_shared_state`) |
+| Sincronización entre roles y dispositivos |  Polling cada 5 s con control de revisión |
+| RBAC (permisos por rol) |  Validado en el servidor |
+| Modo local sin backend |  Fallback con `localStorage` |
+| Analítica y reportes |  Calculados con el estado compartido y exportables |
+| Import/Export |  CSV, XLSX, JSON y SQL en el navegador |
+
 
 ### Dos modos de ejecución
 
@@ -351,75 +349,75 @@ La importación está disponible para los roles con permiso de gestión sobre la
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-01** | Como usuario quiero iniciar sesión con email y contraseña para acceder al WMS según mi rol. | ✅ |
-| **HU-02** | Como usuario quiero que la interfaz oculte las acciones que no puedo realizar para evitar errores operativos. | ✅ |
-| **HU-03** | Como administrador quiero crear, editar, activar y eliminar usuarios para mantener el equipo actualizado. | ✅ |
-| **HU-04** | Como administrador quiero que la API rechace acciones sin permiso aunque se invoque directamente el endpoint. | ✅ |
-| **HU-05** | Como usuario quiero mantener la sesión con un token de refresco para no volver a autenticarme en cada acción. | ✅ |
+| **HU-01** | Como usuario quiero iniciar sesión con email y contraseña para acceder al WMS según mi rol. | Validada |
+| **HU-02** | Como usuario quiero que la interfaz oculte las acciones que no puedo realizar para evitar errores operativos. | Validada |
+| **HU-03** | Como administrador quiero crear, editar, activar y eliminar usuarios para mantener el equipo actualizado. | Validada |
+| **HU-04** | Como administrador quiero que la API rechace acciones sin permiso aunque se invoque directamente el endpoint. | Validada |
+| **HU-05** | Como usuario quiero mantener la sesión con un token de refresco para no volver a autenticarme en cada acción. | Validada |
 
 ### Épica B — Pedidos y olas
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-06** | Como coordinador quiero consultar y filtrar pedidos por estado, canal y riesgo de SLA para priorizar el trabajo. | ✅ |
-| **HU-07** | Como coordinador quiero registrar un pedido manual para casos excepcionales. | ✅ |
-| **HU-08** | Como coordinador quiero crear una ola con pedidos pendientes para liberar trabajo a picking. | ✅ |
-| **HU-09** | Como coordinador quiero cancelar pedidos que aún no fueron despachados para evitar trabajo innecesario. | ✅ |
-| **HU-10** | Como coordinador quiero ver el avance de una ola para saber cuántos pedidos faltan. | ✅ |
+| **HU-06** | Como coordinador quiero consultar y filtrar pedidos por estado, canal y riesgo de SLA para priorizar el trabajo. | Validada |
+| **HU-07** | Como coordinador quiero registrar un pedido manual para casos excepcionales. | Validada |
+| **HU-08** | Como coordinador quiero crear una ola con pedidos pendientes para liberar trabajo a picking. | Validada |
+| **HU-09** | Como coordinador quiero cancelar pedidos que aún no fueron despachados para evitar trabajo innecesario. | Validada |
+| **HU-10** | Como coordinador quiero ver el avance de una ola para saber cuántos pedidos faltan. | Validada |
 
 ### Épica C — Picking y packing
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-11** | Como picker quiero ver mis tareas asignadas para preparar los pedidos en el orden correcto. | ✅ |
-| **HU-12** | Como picker quiero iniciar y completar una tarea para que el pedido pase automáticamente a packing. | ✅ |
-| **HU-13** | Como picker quiero usar una vista de tarjetas en el móvil para operar sin tablas difíciles de leer. | ✅ |
-| **HU-14** | Como packer quiero ver la cola de empaque por estación para tomar la siguiente tarea. | ✅ |
-| **HU-15** | Como packer quiero completar el empaque para dejar el pedido listo para despacho. | ✅ |
+| **HU-11** | Como picker quiero ver mis tareas asignadas para preparar los pedidos en el orden correcto. | Validada |
+| **HU-12** | Como picker quiero iniciar y completar una tarea para que el pedido pase automáticamente a packing. | Validada |
+| **HU-13** | Como picker quiero usar una vista de tarjetas en el móvil para operar sin tablas difíciles de leer. | Validada |
+| **HU-14** | Como packer quiero ver la cola de empaque por estación para tomar la siguiente tarea. | Validada |
+| **HU-15** | Como packer quiero completar el empaque para dejar el pedido listo para despacho. | Validada |
 
 ### Épica D — Despacho
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-16** | Como coordinador de despacho quiero generar un manifiesto con los pedidos listos para consolidar la recogida. | ✅ |
-| **HU-17** | Como coordinador quiero consultar manifiestos por transportadora y estado para hacer seguimiento. | ✅ |
+| **HU-16** | Como coordinador de despacho quiero generar un manifiesto con los pedidos listos para consolidar la recogida. | Validada |
+| **HU-17** | Como coordinador quiero consultar manifiestos por transportadora y estado para hacer seguimiento. | Validada |
 
 ### Épica E — Devoluciones
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-18** | Como coordinador de devoluciones quiero registrar una devolución con motivo y cliente para iniciar el RMA. | ✅ |
-| **HU-19** | Como coordinador de devoluciones quiero triar la devolución para decidir si se reingresa, reprocesa, descarta o dona. | ✅ |
-| **HU-20** | Como coordinador de devoluciones quiero reingresar unidades al inventario para que vuelvan a estar disponibles. | ✅ |
+| **HU-18** | Como coordinador de devoluciones quiero registrar una devolución con motivo y cliente para iniciar el RMA. | Validada |
+| **HU-19** | Como coordinador de devoluciones quiero triar la devolución para decidir si se reingresa, reprocesa, descarta o dona. | Validada |
+| **HU-20** | Como coordinador de devoluciones quiero reingresar unidades al inventario para que vuelvan a estar disponibles. | Validada |
 
 ### Épica F — Inventario y maestros
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-21** | Como coordinador de almacenamiento quiero registrar y ajustar inventario por SKU, ubicación y lote. | ✅ |
-| **HU-22** | Como coordinador quiero administrar SKUs, canales y transportadoras para mantener los datos maestros. | ✅ |
-| **HU-23** | Como administrador quiero consultar el historial de movimientos de inventario para auditar entradas y salidas. | ✅ |
+| **HU-21** | Como coordinador de almacenamiento quiero registrar y ajustar inventario por SKU, ubicación y lote. | Validada |
+| **HU-22** | Como coordinador quiero administrar SKUs, canales y transportadoras para mantener los datos maestros. | Validada |
+| **HU-23** | Como administrador quiero consultar el historial de movimientos de inventario para auditar entradas y salidas. | Validada |
 
 ### Épica G — Analítica y datos
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-24** | Como gerencia quiero ver KPIs ejecutivos calculados con la operación actual para tomar decisiones. | ✅ |
-| **HU-25** | Como analista quiero identificar cuellos de botella y la restricción actual para aplicar TOC. | ✅ |
-| **HU-26** | Como analista quiero consultar process mining y variantes para detectar desviaciones del flujo. | ✅ |
-| **HU-27** | Como analista quiero exportar reportes en XLSX, CSV o JSON para compartirlos con otras áreas. | ✅ |
-| **HU-28** | Como usuario con permiso de gestión sobre una tabla quiero importar pedidos, SKUs, inventario y devoluciones con validación para actualizar datos masivamente. | ✅ |
-| **HU-29** | Como analista quiero descargar plantillas con la estructura correcta para preparar mis archivos. | ✅ |
+| **HU-24** | Como gerencia quiero ver KPIs ejecutivos calculados con la operación actual para tomar decisiones. | Validada |
+| **HU-25** | Como analista quiero identificar cuellos de botella y la restricción actual para aplicar TOC. | Validada |
+| **HU-26** | Como analista quiero consultar process mining y variantes para detectar desviaciones del flujo. | Validada |
+| **HU-27** | Como analista quiero exportar reportes en XLSX, CSV o JSON para compartirlos con otras áreas. | Validada |
+| **HU-28** | Como usuario con permiso de gestión sobre una tabla quiero importar pedidos, SKUs, inventario y devoluciones con validación para actualizar datos masivamente. | Validada |
+| **HU-29** | Como analista quiero descargar plantillas con la estructura correcta para preparar mis archivos. | Validada |
 
 ### Épica H — Operación compartida
 
 | ID | Historia | Estado |
 |---|---|---|
-| **HU-30** | Como usuario quiero que mis acciones se vean en otros dispositivos en pocos segundos para trabajar en equipo. | ✅ |
-| **HU-31** | Como usuario quiero saber si estoy en vivo, conectando o sin conexión para entender el estado de la sincronización. | ✅ |
-| **HU-32** | Como usuario quiero que un conflicto de edición me avise en lugar de sobrescribir el trabajo de otro. | ✅ |
-| **HU-33** | Como administrador quiero reiniciar la demo para volver a la semilla cuando sea necesario. | ✅ |
-| **HU-34** | Como usuario quiero que cada acción quede en una bitácora con usuario, rol y detalle para auditar la operación. | ✅ |
+| **HU-30** | Como usuario quiero que mis acciones se vean en otros dispositivos en pocos segundos para trabajar en equipo. | Validada |
+| **HU-31** | Como usuario quiero saber si estoy en vivo, conectando o sin conexión para entender el estado de la sincronización. | Validada |
+| **HU-32** | Como usuario quiero que un conflicto de edición me avise en lugar de sobrescribir el trabajo de otro. | Validada |
+| **HU-33** | Como administrador quiero reiniciar la demo para volver a la semilla cuando sea necesario. | Validada |
+| **HU-34** | Como usuario quiero que cada acción quede en una bitácora con usuario, rol y detalle para auditar la operación. | Validada |
 
 ---
 
@@ -501,137 +499,8 @@ El resultado queda en `frontend/dist`.
 
 ---
 
-## 12. Despliegue en Vercel + Neon (versión actual)
 
-Se usan **dos proyectos de Vercel** desde el mismo repositorio.
-
-### 12.1 Base de datos en Neon
-
-1. Crea o abre el proyecto en [Neon](https://console.neon.tech).
-2. Copia la cadena de conexión **pooled**:
-   ```text
-   postgresql://USUARIO:PASSWORD@HOST-POOLER/BD?sslmode=require
-   ```
-3. No la subas al repositorio ni la compartas en el chat.
-4. La API crea automáticamente `auth_users` y `wms_shared_state` al iniciar.
-
-> La conexión **no pooled** se usa solo para tareas administrativas o para crear el esquema durante la puesta en marcha. Para Vercel usa la **pooled**.
-
-### 12.2 Proyecto backend
-
-| Campo | Valor |
-|---|---|
-| Repositorio | El mismo del proyecto |
-| **Root Directory** | `backend` |
-| **Framework Preset** | FastAPI o detección automática |
-| **Runtime** | Python |
-| **Build Command** | Detección automática |
-| **Output Directory** | No aplica |
-
-Variables de entorno en **Production**:
-
-| Variable | Valor |
-|---|---|
-| `DATABASE_URL` | Cadena **pooled** de Neon |
-| `JWT_SECRET` | Clave aleatoria larga (`openssl rand -hex 32`) |
-| `CORS_ORIGINS` | Dominio exacto del frontend, sin `/` final ni `/api/v1` |
-
-Después del despliegue verifica:
-
-```text
-https://TU-BACKEND.vercel.app/api/v1/health
-```
-
-Respuesta esperada:
-
-```json
-{
-  "status": "ok",
-  "database": "postgresql",
-  "persistent": true,
-  "time": "..."
-}
-```
-
-Si aparece `"persistent": false`, la API no está usando PostgreSQL: revisa `DATABASE_URL`, que esté asignada a Production y vuelve a desplegar.
-
-También puedes abrir la documentación interactiva:
-
-```text
-https://TU-BACKEND.vercel.app/docs
-```
-
-### 12.3 Proyecto frontend
-
-| Campo | Valor |
-|---|---|
-| Repositorio | El mismo del proyecto |
-| **Root Directory** | `frontend` |
-| **Framework Preset** | Vite |
-| **Build Command** | `npm run build` |
-| **Output Directory** | `dist` |
-
-Variable de entorno en **Production**:
-
-| Variable | Valor |
-|---|---|
-| `VITE_API_URL` | `https://TU-BACKEND.vercel.app/api/v1` |
-
-Debe terminar exactamente en `/api/v1`, sin `/` final.
-
-**No agregues al frontend** `DATABASE_URL`, `DATABASE_URL_UNPOOLED` ni `JWT_SECRET`. Las credenciales de base de datos solo pertenecen al backend.
-
-Después de guardar la variable haz **Redeploy**: las variables `VITE_*` se incorporan en tiempo de build.
-
-### 12.4 Inicialización de los datos compartidos
-
-1. Abre el frontend en una ventana de incógnito.
-2. Inicia sesión con:
-   ```text
-   admin.wms@empresa.com
-   demo123
-   ```
-3. El primer administrador carga la semilla en PostgreSQL si `wms_shared_state` está vacía.
-4. El header debe mostrar **En vivo**.
-5. Recarga la página: los datos deben permanecer.
-
-La carga inicial no sobrescribe datos existentes.
-
-### 12.5 Verificación en Neon
-
-En el SQL Editor de Neon:
-
-```sql
-SELECT COUNT(*) AS usuarios FROM auth_users;
--- Esperado: 12
-
-SELECT id, revision, updated_at FROM wms_shared_state;
--- Esperado: una fila con id = 1
-
-SELECT
-  revision,
-  jsonb_array_length(data -> 'pedidos') AS pedidos,
-  jsonb_array_length(data -> 'olas') AS olas,
-  jsonb_array_length(data -> 'usuarios') AS usuarios
-FROM wms_shared_state
-WHERE id = 1;
-```
-
-### 12.6 Solución de problemas
-
-| Síntoma | Causa probable | Solución |
-|---|---|---|
-| El frontend muestra **Sin conexión** | `VITE_API_URL` ausente o incorrecta | Configúrala y haz Redeploy |
-| Error CORS | `CORS_ORIGINS` no coincide | Usa el dominio exacto, sin `/` final |
-| `persistent: false` | `DATABASE_URL` no aplicada | Configúrala en Production y redeploy |
-| Login 401 | Credenciales o usuario inactivo | Usa `admin.wms@empresa.com / demo123` |
-| 404 en `/health` | Ruta incompleta | Usa `/api/v1/health` |
-| Los datos no aparecen | Semilla no inicializada | Entra primero como administrador |
-| Conflicto al guardar | Otro usuario cambió el estado | Sincroniza y repite la acción |
-
----
-
-## 13. Credenciales demo
+## 12. Credenciales demo
 
 Contraseña para todos los usuarios: **`demo123`**
 
@@ -654,7 +523,7 @@ La semilla incluye 24 pedidos, 4 olas, tareas de picking y packing, 8 SKUs, inve
 
 ---
 
-## 14. Limitaciones y evolución
+## 13. Limitaciones y evolución
 
 | Tema | Versión actual | Evolución propuesta |
 |---|---|---|
@@ -672,7 +541,7 @@ La semilla incluye 24 pedidos, 4 olas, tareas de picking y packing, 8 SKUs, inve
 
 ---
 
-## 15. Estructura del repositorio
+## 14. Estructura del repositorio
 
 ```text
 sisinfo-wms-demo/
@@ -704,26 +573,26 @@ sisinfo-wms-demo/
 
 ---
 
-## 16. Alineación con MGGTI (MinTIC 2023)
+## 15. Alineación con MGGTI (MinTIC 2023)
 
 | Lineamiento | Estado | Evidencia en esta versión |
 |---|---|---|
-| **LI.SI.01** Metodología de desarrollo | ✅ | Fases, BPMN, iteraciones y control de versiones |
-| **LI.SI.02** Catálogo de sistemas | ✅ | `docs/01-catalogo-si.md` |
-| **LI.SI.03** Usabilidad y accesibilidad | 🟡 Parcial | Responsive, etiquetas y contraste; falta auditoría WCAG formal |
-| **LI.SI.04** Ambientes independientes | 🟡 Parcial | Local y producción Vercel; sin QA/staging dedicado |
-| **LI.SI.05** Análisis de requerimientos | ✅ | HU, RF, RNF y trazabilidad |
-| **LI.SI.06** CI/CD | 🟡 Parcial | Despliegue desde Git en Vercel; sin pipelines de calidad |
-| **LI.SI.07** Seguridad de la información | 🟡 Parcial | JWT, PBKDF2, RBAC y CORS; faltan RLS y auditoría externa |
-| **LI.SI.08** Gestión de datos | 🟡 Parcial | Exportación, importación validada y bitácora |
-| **LI.SI.11** Gobierno de datos | 🟡 Parcial | Reglas de calidad y permisos; sin catálogo de datos formal |
-| **LI.SI.12** Métricas y monitoreo | 🟡 Parcial | KPIs y health check; sin APM ni alertas externas |
-| **LI.SI.13** Continuidad | ⛔ No implementado | Sin DRP ni multi-AZ en esta demo |
-| **LI.SI.14** Interoperabilidad | ✅ | API REST con OpenAPI y formatos abiertos |
+| **LI.SI.01** Metodología de desarrollo | Implementado | Fases, BPMN, iteraciones y control de versiones |
+| **LI.SI.02** Catálogo de sistemas | Implementado | `docs/01-catalogo-si.md` |
+| **LI.SI.03** Usabilidad y accesibilidad | Parcial | Responsive, etiquetas y contraste; falta auditoría WCAG formal |
+| **LI.SI.04** Ambientes independientes | Parcial | Local y producción Vercel; sin QA/staging dedicado |
+| **LI.SI.05** Análisis de requerimientos | Implementado | HU, RF, RNF y trazabilidad |
+| **LI.SI.06** CI/CD | Parcial | Despliegue desde Git en Vercel; sin pipelines de calidad |
+| **LI.SI.07** Seguridad de la información | Parcial | JWT, PBKDF2, RBAC y CORS; faltan RLS y auditoría externa |
+| **LI.SI.08** Gestión de datos | Parcial | Exportación, importación validada y bitácora |
+| **LI.SI.11** Gobierno de datos | Parcial | Reglas de calidad y permisos; sin catálogo de datos formal |
+| **LI.SI.12** Métricas y monitoreo | Parcial | KPIs y health check; sin APM ni alertas externas |
+| **LI.SI.13** Continuidad | No implementado | Sin DRP ni multi-AZ en esta demo |
+| **LI.SI.14** Interoperabilidad | Implementado | API REST con OpenAPI y formatos abiertos |
 
 ---
 
-## 17. Equipo y licencia
+## 16. Equipo y licencia
 
 Proyecto académico de **Sistemas de Información**, Universidad Nacional de Colombia, 2026.
 
@@ -731,7 +600,7 @@ Uso educativo. Las marcas, canales y transportadoras mencionadas son referencias
 
 ---
 
-## 18. Referencias
+## 17. Referencias
 
 - Documento de análisis y rediseño de procesos del proyecto.
 - `docs/03-despliegue-fullstack.md` — guía detallada de despliegue.
